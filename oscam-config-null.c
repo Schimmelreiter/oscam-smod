@@ -86,8 +86,7 @@ FILE* conf_file(char fileName[]){
 						if(strstr(namelist[ncount++]->d_name, devices[i]))
 						{
 							snprintf(server_str, 380, "[reader]\nlabel = easymouse_%02d\nprotocol = mouse\ndetect = CD\ndevice = /dev/serial/by-id/%s\ngroup = 1\nemmcache = 1,3,2\n\n", cr, namelist[ncount-1]->d_name); cr++;
-							strncpy(buffer, server_str, strlen(server_str));
-							res = write(fd,buffer,strlen(buffer));
+							res = write(fd, server_str, strlen(server_str)); // buffer is only 256 bytes, server_str up to 380
 							tmp_conf = 1;
 						}
 					}
@@ -103,8 +102,7 @@ FILE* conf_file(char fileName[]){
 					{
 						strncpy ( serial, namelist[ncount-1]->d_name+27, 8);
 						snprintf(server_str, 145, "\n[reader]\nlabel = Smargo_TP%d\nprotocol = smartreader\ndevice = TripleP%i;Serial:%s\ndetect = CD\ngroup = 1\nemmcache = 1,3,2\n\n", cr, cr, serial); cr++;
-						strncpy(buffer, server_str, strlen(server_str));
-						res = write(fd,buffer,strlen(buffer));
+						res = write(fd, server_str, strlen(server_str)); // buffer is only 256 bytes, server_str up to 380
 						tmp_conf = 1;
 					}}
 				}
