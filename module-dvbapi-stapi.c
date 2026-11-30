@@ -107,20 +107,12 @@ int32_t stapi_open(void)
 {
 	uint32_t ErrorCode;
 
-	DIR *dirp;
-	struct dirent entry, *dp = NULL;
+	struct dirent **entries;
 	struct stat buf;
-	int32_t i;
+	int32_t i = 0, n;
 	char pfad[512];
 	stapi_on = 1;
 	int32_t stapi_priority = 0;
-
-	dirp = opendir(PROCDIR);
-	if(!dirp)
-	{
-		cs_log("opendir failed (errno=%d %s)", errno, strerror(errno));
-		return 0;
-	}
 
 	memset(dev_list, 0, sizeof(struct STDEVICE)*PTINUM);
 	memset(pfad, 0, sizeof(pfad));
@@ -146,18 +138,26 @@ int32_t stapi_open(void)
 
 	oscam_stapi_CheckVersion();
 
-	i = 0;
-	while(!cs_readdir_r(dirp, &entry, &dp))
+	n = scandir(PROCDIR, &entries, NULL, NULL);
+	if (n==-1)
 	{
-		if(!dp)
-			break;
-
-		snprintf(pfad, sizeof(pfad), "%s%s", PROCDIR, dp->d_name);
+		cs_log("scandir failed (errno=%d %s)", errno, strerror(errno));
+		return 0;
+	}
+	while(n--)
+	{
+		snprintf(pfad, sizeof(pfad), "%s%s", PROCDIR, entries[n]->d_name);
 		if(stat(pfad, &buf) != 0)
-			{ continue; }
+		{
+			free(entries[n]);
+			continue;
+		}
 
-		if(!(buf.st_mode & S_IFDIR && strncmp(dp->d_name, ".", 1) != 0))
-			{ continue; }
+		if(!(buf.st_mode & S_IFDIR && strncmp(entries[n]->d_name, ".", 1) != 0))
+		{
+			free(entries[n]);
+			continue;
+		}
 
 		int32_t do_open = 0;
 		struct s_dvbapi_priority *p;
@@ -165,7 +165,7 @@ int32_t stapi_open(void)
 		for(p = dvbapi_priority; p != NULL; p = p->next)
 		{
 			if(p->type != 's') { continue; }
-			if(strcmp(dp->d_name, p->devname) == 0)
+			if(strcmp(entries[n]->d_name, p->devname) == 0)
 			{
 				do_open = 1;
 				break;
@@ -174,22 +174,25 @@ int32_t stapi_open(void)
 
 		if(!do_open)
 		{
-			cs_log("PTI: %s skipped", dp->d_name);
+			cs_log("PTI: %s skipped", entries[n]->d_name);
+			free(entries[n]);
 			continue;
 		}
 
-		ErrorCode = oscam_stapi_Open(dp->d_name, &dev_list[i].SessionHandle);
+		ErrorCode = oscam_stapi_Open(entries[n]->d_name, &dev_list[i].SessionHandle);
 		if(ErrorCode != 0)
 		{
 			cs_log("STPTI_Open ErrorCode: %d", ErrorCode);
+			free(entries[n]);
 			continue;
 		}
 
 		//debug
-		//oscam_stapi_Capability(dp->d_name);
+		//oscam_stapi_Capability(entries[n]->d_name);
 
-		cs_strncpy(dev_list[i].name, dp->d_name, sizeof(dev_list[i].name));
-		cs_log("PTI: %s open %d", dp->d_name, i);
+		cs_strncpy(dev_list[i].name, entries[n]->d_name, sizeof(dev_list[i].name));
+		cs_log("PTI: %s open %d", entries[n]->d_name, i);
+		free(entries[n]);
 
 		ErrorCode = oscam_stapi_SignalAllocate(dev_list[i].SessionHandle, &dev_list[i].SignalHandle);
 		if(ErrorCode != 0)
@@ -198,7 +201,7 @@ int32_t stapi_open(void)
 		i++;
 		if(i >= PTINUM) { break; }
 	}
-	closedir(dirp);
+	free(entries);
 
 	if(i == 0) { return 0; }
 

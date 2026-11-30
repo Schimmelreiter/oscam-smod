@@ -3,18 +3,18 @@
 
 #define WITH_EMU 1
 #define WITH_SOFTCAM 1
-#define WITH_ARM_NEON 1
 #define WEBIF 1
 #define WEBIF_LIVELOG 1
 #define WEBIF_JQUERY 1
-#define TOUCH 1
 #define WITH_SSL 1
+//#define WEBIF_WIKI 1
+#define WITH_COMPRESS_WEBIF 1
 #if defined(__linux__) || defined(__CYGWIN__)
 #define HAVE_DVBAPI 1
+#define WITH_EXTENDED_CW 1
 #endif
 //#define WITH_NEUTRINO 1
 #define READ_SDT_CHARSETS 1
-#define IRDETO_GUESSING 1
 #define CS_ANTICASC 1
 #define WITH_DEBUG 1
 #define WITH_LB 1
@@ -24,6 +24,8 @@
 //#define LCDSUPPORT 1
 //#define LEDSUPPORT 1
 #define IPV6SUPPORT 1
+//#define WITH_ARM_NEON 1
+//#define WITH_SIGNING 1
 #define MODULE_MONITOR 1
 #define WITH_CARDLIST 1
 
@@ -40,6 +42,7 @@
 #define MODULE_PANDORA 1
 #define MODULE_GHTTP 1
 #define MODULE_SCAM 1
+//#define MODULE_STREAMRELAY 1
 
 #define WITH_CARDREADER 1
 
@@ -78,7 +81,7 @@
 #define CARDREADER_SMART 1
 #endif
 
-// CARDREADER_INTERNAL_{AZBOX,COOLAPI,SCI} are internal variables
+// CARDREADER_INTERNAL_{AZBOX,COOLAPI,AMSMC,SCI} are internal variables
 // do not touch them
 #if (defined(CARDREADER_INTERNAL) && defined(WITH_AZBOX))
 #define CARDREADER_INTERNAL_AZBOX 1
@@ -86,6 +89,8 @@
 #define CARDREADER_INTERNAL_COOLAPI 1
 #elif defined(CARDREADER_INTERNAL) && defined(WITH_COOLAPI2)
 #define CARDREADER_INTERNAL_COOLAPI2 1
+#elif defined(CARDREADER_INTERNAL) && defined(WITH_AMSMC)
+#define CARDREADER_INTERNAL_AMSMC 1
 #elif defined(CARDREADER_INTERNAL)
 #define CARDREADER_INTERNAL_SCI 1
 #endif

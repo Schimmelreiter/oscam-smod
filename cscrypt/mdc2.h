@@ -59,13 +59,6 @@
 #ifndef HEADER_MDC2_H
 #define HEADER_MDC2_H
 
-/* To everybody who want to fix this external openssl dependency bug
- * read this starting at page 5 https://board.streamboard.tv/forum/thread/47678-oscam-bug-report/?pageNo=5
- * Don't touch this if you have no real fix. Right now resolution is can't fix
- */
-
-#include <openssl/des.h>
-
 #ifdef  __cplusplus
 extern "C" {
 #endif
@@ -77,7 +70,7 @@ typedef struct mdc2_ctx_st
 {
 	unsigned int num;
 	unsigned char data[MDC2_BLOCK];
-	DES_cblock h,hh;
+	unsigned char h[MDC2_BLOCK], hh[MDC2_BLOCK];
 	int pad_type; /* either 1 or 2, default 1 */
 } MDC2_CTX;
 

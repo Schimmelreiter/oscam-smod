@@ -1,4 +1,3 @@
-
 var oReloadTimer = null;
 var oCounterTimer = null;
 
@@ -29,15 +28,11 @@ function initDoc() {
 	oCounterTimer = window.setInterval("runReloadCounter();", 1000);
 };
 
-function gotosite(Action) {
-	window.location.href = Action;
-}
-
 /* Function for add new reader/user in readers.html/userconfig.html */
 function addinsert() {
 	cdpause();
-	$("#searchTable").fadeOut('slow', function() {
-		$("#newinsert").fadeIn('slow');
+	$("#searchTable").fadeOut('fast', function() {
+		$("#newinsert").fadeIn('fast');
 	});
 }
 
@@ -54,26 +49,24 @@ function cleaninsert(deleteinsert) {
 	var tmp_array = existing_inserts.slice();
 	existing_inserts.length = 0;
 	var i2 = 0;
-	for (i = 0; i < tmp_array.length; i++) {
+	for (var i = 0; i < tmp_array.length; i++) {
 		if (tmp_array[i] != deleteinsert){
 			existing_inserts[i2] = tmp_array[i];
-			i2++; 
+			i2++;
 		}
 	}
 }
 
 var beep = (function () {
-	var contextClass = (window.AudioContext || 
-						window.webkitAudioContext || 
-						window.mozAudioContext || 
-						window.oAudioContext || 
+	var contextClass = (window.AudioContext ||
+						window.webkitAudioContext ||
+						window.mozAudioContext ||
+						window.oAudioContext ||
 						window.msAudioContext);
 	if (contextClass) {
 		var ctx = new contextClass();
-		return function (duration, type, freq, vol, finishedCallback) {
+		return function (duration, freq, vol, finishedCallback) {
 			duration = +duration;
-			// Only 0-4 are valid types.
-			type = (type % 5) || 0;
 
 			if (typeof finishedCallback != "function") {
 				finishedCallback = function () {};
@@ -81,11 +74,9 @@ var beep = (function () {
 
 			var osc = ctx.createOscillator();
 			var gainNode = ctx.createGain();
-			osc.type = type;
 			osc.connect(gainNode);
 			gainNode.connect(ctx.destination);
 			gainNode.gain.value = vol;
-			osc.type = type;
 			osc.frequency.value = freq; // value in hertz
 			osc.detune.value = 100; // value in cents
 			osc.start(0);
@@ -96,7 +87,7 @@ var beep = (function () {
 			}, duration);
 		};
 	} else {
-		return function (duration, type, freq, vol, finishedCallback) {return;};
+		return function (duration, freq, vol, finishedCallback) {return;};
 	}
 })();
 
@@ -133,12 +124,6 @@ String.prototype.toHHMMSS = function () {
 	}
 	var time = days + hours + ':' + minutes + ':' + seconds;
 	return time;
-}
-
-function runden(value) {
-	var k = (Math.round(value * 100) / 100).toString();
-	k += (k.indexOf('.') == -1) ? '.00' : '00';
-	return k.substring(0, k.indexOf('.') + 3);
 }
 
 /*
@@ -206,7 +191,7 @@ $(function () {
 	$('table.status').on('mouseout', 'tr > td.statuscol14', function () {
 		$("#chart").hide();
 	});
-	
+
 	$("#add1regex").click(function () {
 		if (MAX_SEARCH_PATTERN > 98) return;
 		MAX_SEARCH_PATTERN++;
@@ -269,7 +254,7 @@ $(function () {
 				$('#hidden' + i).prop('checked', false);
 				$('#color' + i).val($('.colorPicker_def_color').css('color'));
 				$('#color' + i).change();
-				$('#fcolor' + i).val($('.colorPicker_def_fcolor').css('color'));   
+				$('#fcolor' + i).val($('.colorPicker_def_fcolor').css('color'));
 				$('#fcolor' + i).change();
 				$('#beep' + i).prop('checked', false);
 				localStorage['regex' + i] = '';
@@ -291,7 +276,7 @@ $(function () {
 		}
 		return false;
 	});
-	
+
 	$(".debugls a, .debugl a").click(function () {
 		parameters = parameters + "&debug=" + $(this).attr('sendval');
 		return false;
@@ -313,10 +298,10 @@ $(function () {
 	$("#showhidesettings").click(function () {
 		if ($("#showhidesettings").val() == 'Show Settings') {
 			$("#showhidesettings").val('Hide Settings');
-			$("#regexdata").fadeIn('slow');
+			$("#regexdata").fadeIn('fast');
 		} else {
 			$("#showhidesettings").val('Show Settings');
-			$("#regexdata").fadeOut('slow');
+			$("#regexdata").fadeOut('fast');
 		}
 	});
 
@@ -584,9 +569,7 @@ function updateUserpage(data) {
 						$(uid + " > td.usercol6").text('');
 
 						// just to be sure that class of image is set
-						if ($(uid + " > td.usercol6 > img").length) {
-							$(uid + " > td.usercol6 > img").attr('class', 'usericon');
-						}
+						$(uid + " > td.usercol6 > img").attr('class', 'usericon');
 
 						newimage = $('<img class="usericon" src="image?i=IC_' + item.user.lca + '">');
 						newimage.hide();
@@ -741,9 +724,7 @@ function updateUserpage(data) {
 				// last status was online so cleanup offline
 				$(uid).attr('class', item.user.classname);
 				if (!is_nopoll('usercol1')) {
-					if ($(uid + " td.usercol1 > span.span_notifier").length) {
-						$(uid + " td.usercol1 > span.span_notifier").remove();
-					}
+					$(uid + " td.usercol1 > span.span_notifier").remove();
 				}
 				if (!is_nopoll('usercol2')) {
 					$(uid + " td.usercol2")
@@ -835,7 +816,7 @@ function updateReaderpage(data) {
 			$(uid + " td.readercol9").text(item.stats.emmwritten);
 		}
 		if (!is_nopoll('readercol20')) {
-			$(uid + " td.readercol20").html( item.status + "<BR>" + item.ip);
+			$(uid + " td.readercol20").html(item.status + "<BR>" + item.ip);
 		}
 		if (!is_nopoll('readercol10')) {
 			$(uid + " td.readercol10").text(item.stats.emmskipped);
@@ -845,6 +826,17 @@ function updateReaderpage(data) {
 		}
 		if (!is_nopoll('readercol12')) {
 			$(uid + " td.readercol12").text(item.stats.lbweight);
+		}
+		if (!is_nopoll('readercol2')) {
+			if (data.oscam.piconenabled == "1" && item.protoicon) {
+				$(uid + " td.readercol2").html('<img class="protoicon" title="Protocol ' + item.protocol + ' ' +
+					 item.prototitle + '" alt="IC_' + item.protoicon + '" src="image?i=IC_' + item.protoicon + '">');
+			} else {
+				$(uid + " td.readercol2").text(item.protocol);
+			}
+
+			$(uid + " td.readercol2")
+				.data('sort-value', item.protosort);
 		}
 
 		if (typeof custompoll == 'function') {
@@ -871,11 +863,7 @@ function setDebuglevel(debug, maxdebug) {
 		$("#debugfrom").text(' Switch Debug from ' + cs_dblevel + ' to ');
 		for (var i = 0; i < maxlevel; i++) {
 			lvl = 1 << i;
-			if (cs_dblevel & lvl) {
-				$("#debug" + lvl).attr('sendval', cs_dblevel - lvl);
-			} else {
-				$("#debug" + lvl).attr('sendval', cs_dblevel + lvl);
-			}
+			$("#debug" + lvl).attr('sendval', cs_dblevel ^ lvl);
 			$("#debug" + lvl).attr('class', (cs_dblevel & lvl) ? 'debugls' : 'debugl');
 		}
 		lastdebuglevel = cs_dblevel;
@@ -969,7 +957,7 @@ function updateLogpage(data) {
 					}
 					$("#livelogdata").append(newline);
 					if (newcolor.beep == 1) {
-						beep(50, 4, 1000, 0.2);
+						beep(50, 1000, 0.2);
 					}
 				} else {
 					hiddenline = 1;
@@ -1060,82 +1048,25 @@ function addremoveSubheadline(remove, data, container, subheadline, type) {
 	}
 }
 
+function fillStatus(list, type, data) {
+	list.forEach(function(key) {
+		$("#" + key).text(data.oscam[type][key]);
+	});
+}
+
+
 /*
  *	Statuspage Functions: Update Totals cacheEx
  */
 function updateCacheextotals(data) {
-	$("#total_cachexpush").text(data.oscam.totals.total_cachexpush);
-	$("#total_cachexgot").text(data.oscam.totals.total_cachexgot);
-	$("#total_cachexhit").text(data.oscam.totals.total_cachexhit);
-	$("#rel_cachexhit").text(data.oscam.totals.rel_cachexhit);
-	$("#total_cachesize").text(data.oscam.totals.total_cachesize);
+	fillStatus(["total_cachexpush", "total_cachexgot", "rel_cachexhit", "total_cachesize"], "totals", data);
 }
 
 /*
  *	Statuspage Functions: Update Totals User + Totals Reader + ECM + EMM
  */
 function updateTotals(data) {
-	$("#total_users").text(data.oscam.totals.total_users);
-	$("#total_active").text(data.oscam.totals.total_active);
-	$("#total_connected").text(data.oscam.totals.total_connected);
-	$("#total_online").text(data.oscam.totals.total_online);
-	$("#total_disabled").text(data.oscam.totals.total_disabled);
-	$("#total_expired").text(data.oscam.totals.total_expired);
-	$("#total_readers").text(data.oscam.totals.total_readers);
-	$("#total_active_readers").text(data.oscam.totals.total_active_readers);
-	$("#total_connected_readers").text(data.oscam.totals.total_connected_readers);
-	$("#total_disabled_readers").text(data.oscam.totals.total_disabled_readers);
-	$("#total_cwok").text(data.oscam.totals.total_cwok);
-	$("#total_cwok_readers").text(data.oscam.totals.total_cwok_readers);
-	$("#rel_cwok").text(data.oscam.totals.rel_cwok);
-	$("#rel_cwok_readers").text(data.oscam.totals.rel_cwok_readers);
-	$("#total_cwcache").text(data.oscam.totals.total_cwcache);
-	$("#rel_cwcache").text(data.oscam.totals.rel_cwcache);
-	$("#total_cwnok").text(data.oscam.totals.total_cwnok);
-	$("#total_cwnok_readers").text(data.oscam.totals.total_cwnok_readers);
-	$("#rel_cwnok").text(data.oscam.totals.rel_cwnok);
-	$("#rel_cwnok_readers").text(data.oscam.totals.rel_cwnok_readers);
-	$("#total_cwtout").text(data.oscam.totals.total_cwtout);
-	$("#total_cwtout_readers").text(data.oscam.totals.total_cwtout_readers);
-	$("#rel_cwtout").text(data.oscam.totals.rel_cwtout);
-	$("#rel_cwtout_readers").text(data.oscam.totals.rel_cwtout_readers);
-	$("#total_cwign").text(data.oscam.totals.total_cwign);
-	//$( "#rel_cwign" ).text( data.oscam.totals.rel_cwign );
-	$("#total_ecm_min").text(data.oscam.totals.total_ecm_min);
-	$("#total_cw").text(data.oscam.totals.total_cw);
-	$("#total_cwpos").text(data.oscam.totals.total_cwpos);
-	$("#total_cwpos_readers").text(data.oscam.totals.total_cwpos_readers);
-	$("#rel_cwpos").text(data.oscam.totals.rel_cwpos);
-	$("#rel_cwpos_readers").text(data.oscam.totals.rel_cwpos_readers);
-	$("#total_cwneg").text(data.oscam.totals.total_cwneg);
-	$("#total_cwneg_readers").text(data.oscam.totals.total_cwneg_readers);
-	$("#rel_cwneg").text(data.oscam.totals.rel_cwneg);
-	$("#rel_cwneg_readers").text(data.oscam.totals.rel_cwneg_readers);
-	$("#total_emok").text(data.oscam.totals.total_emok);
-	$("#rel_emok").text(data.oscam.totals.rel_emok);
-	$("#total_emnok").text(data.oscam.totals.total_emnok);
-	$("#rel_emnok").text(data.oscam.totals.rel_emnok);
-	$("#total_em").text(data.oscam.totals.total_em);
-	$("#total_elenr").text(data.oscam.totals.total_elenr);
-	$("#total_eheadr").text(data.oscam.totals.total_eheadr);
-	$("#total_emmerroruk_readers").text(data.oscam.totals.total_emmerroruk_readers);
-	$("#total_emmerrorg_readers").text(data.oscam.totals.total_emmerrorg_readers);
-	$("#total_emmerrors_readers").text(data.oscam.totals.total_emmerrors_readers);
-	$("#total_emmerroruq_readers").text(data.oscam.totals.total_emmerroruq_readers);
-	$("#total_emmwrittenuk_readers").text(data.oscam.totals.total_emmwrittenuk_readers);
-	$("#total_emmwritteng_readers").text(data.oscam.totals.total_emmwritteng_readers);
-	$("#total_emmwrittens_readers").text(data.oscam.totals.total_emmwrittens_readers);
-	$("#total_emmwrittenuq_readers").text(data.oscam.totals.total_emmwrittenuq_readers);
-	$("#total_emmskippeduk_readers").text(data.oscam.totals.total_emmskippeduk_readers);
-	$("#total_emmskippedg_readers").text(data.oscam.totals.total_emmskippedg_readers);
-	$("#total_emmskippeds_readers").text(data.oscam.totals.total_emmskippeds_readers);
-	$("#total_emmskippeduq_readers").text(data.oscam.totals.total_emmskippeduq_readers);
-	$("#total_emmblockeduk_readers").text(data.oscam.totals.total_emmblockeduk_readers);
-	$("#total_emmblockedg_readers").text(data.oscam.totals.total_emmblockedg_readers);
-	$("#total_emmblockeds_readers").text(data.oscam.totals.total_emmblockeds_readers);
-	$("#total_emmblockeduq_readers").text(data.oscam.totals.total_emmblockeduq_readers);
-	$("#total_sum_all_readers_ecm").text(data.oscam.totals.total_sum_all_readers_ecm);
-	$("#total_sum_all_readers_emm").text(data.oscam.totals.total_sum_all_readers_emm);
+	fillStatus(["total_users", "total_active", "total_connected", "total_online", "total_disabled", "total_expired", "total_readers", "total_active_readers", "total_connected_readers", "total_disabled_readers", "total_cwok", "total_cwok_readers", "rel_cwok", "rel_cwok_readers", "total_cwcache", "rel_cwcache", "total_cwnok", "total_cwnok_readers", "rel_cwnok", "rel_cwnok_readers", "total_cwtout", "total_cwtout_readers", "rel_cwtout", "rel_cwtout_readers", "total_cwign", "total_ecm_min", "total_cw", "total_cwpos", "total_cwpos_readers", "rel_cwpos", "rel_cwpos_readers", "total_cwneg", "total_cwneg_readers", "rel_cwneg", "rel_cwneg_readers", "total_emok", "rel_emok", "total_emnok", "rel_emnok", "total_em", "total_elenr", "total_eheadr", "total_emmerroruk_readers", "total_emmerrorg_readers", "total_emmerrors_readers", "total_emmerroruq_readers", "total_emmwrittenuk_readers", "total_emmwritteng_readers", "total_emmwrittens_readers", "total_emmwrittenuq_readers", "total_emmskippeduk_readers", "total_emmskippedg_readers", "total_emmskippeds_readers", "total_emmskippeduq_readers", "total_emmblockeduk_readers", "total_emmblockedg_readers", "total_emmblockeds_readers", "total_emmblockeduq_readers", "total_sum_all_readers_ecm", "total_sum_all_readers_emm"], "totals", data);
 }
 
 /*
@@ -1144,27 +1075,10 @@ function updateTotals(data) {
 var first_run = 1;
 
 function updateSysinfo(data) {
-	$("#mem_cur_total").text(data.oscam.sysinfo.mem_cur_total);
-	$("#mem_cur_free").text(data.oscam.sysinfo.mem_cur_free);
-	$("#mem_cur_used").text(data.oscam.sysinfo.mem_cur_used);
-	$("#mem_cur_buff").text(data.oscam.sysinfo.mem_cur_buff);
-	$("#mem_cur_cached").text(data.oscam.sysinfo.mem_cur_cached);
+	fillStatus(["mem_cur_total", "mem_cur_free", "mem_cur_used", "mem_cur_buff", "mem_cur_cached", "mem_cur_totalsw", "mem_cur_freesw", "mem_cur_usedsw", "mem_cur_shared", "oscam_vmsize", "oscam_rsssize", "server_procs", "cpu_load_0", "cpu_load_1", "cpu_load_2"], "sysinfo", data);
 	$("#mem_cur_freem").attr('title', 'max Free: ' + data.oscam.sysinfo.mem_cur_freem + ' \n(incl. Buffer & Cached)');
-	$("#mem_cur_totalsw").text(data.oscam.sysinfo.mem_cur_totalsw);
-	$("#mem_cur_freesw").text(data.oscam.sysinfo.mem_cur_freesw);
-	$("#mem_cur_usedsw").text(data.oscam.sysinfo.mem_cur_usedsw);
-	$("#mem_cur_shared").text(data.oscam.sysinfo.mem_cur_shared);
-	$("#oscam_vmsize").text(data.oscam.sysinfo.oscam_vmsize);
-	$("#oscam_rsssize").text(data.oscam.sysinfo.oscam_rsssize);
-	$("#server_procs").text(data.oscam.sysinfo.server_procs);
-	$("#cpu_load_0").text(data.oscam.sysinfo.cpu_load_0);
-	$("#cpu_load_1").text(data.oscam.sysinfo.cpu_load_1);
-	$("#cpu_load_2").text(data.oscam.sysinfo.cpu_load_2);
 	if (!first_run) {
-		$("#oscam_refresh").text(data.oscam.sysinfo.oscam_refresh);
-		$("#oscam_cpu_user").text(data.oscam.sysinfo.oscam_cpu_user);
-		$("#oscam_cpu_sys").text(data.oscam.sysinfo.oscam_cpu_sys);
-		$("#oscam_cpu_sum").text(data.oscam.sysinfo.oscam_cpu_sum);
+		fillStatus(["oscam_refresh", "oscam_cpu_user", "oscam_cpu_sys", "oscam_cpu_sum"], "sysinfo", data);
 	}
 	first_run = 0;
 }
@@ -1246,20 +1160,20 @@ function updateStatuspage(data) {
 					'" href="status.html?hide=' +
 					item.thid.substring(3, item.thid.length) +
 					'"><img class="icon" alt="Hide"' +
-					'" src="image?i=ICHID"></img>');
+					'" src="image?i=ICHID">');
 			}
 
 			if (!is_nopoll('statuscol1')) {
 				$(uid + " > td.statuscol1").append('<a title="' + kill2 + ' ' +
 					name1 + ': ' + name3 + (item.desc ? '\n' + item.desc.replace('&#13;', '') : '') +
-					kill1 + '"><img class="icon" alt="' + kill2 + 
-					'" src="image?i=' + kill3 + '"></img>');
+					kill1 + '"><img class="icon" alt="' + kill2 +
+					'" src="image?i=' + kill3 + '">');
 			}
 
 			if (!is_nopoll('statuscol4')) {
 				if (data.oscam.piconenabled == "1" && !item.upicmissing) {
 					$(uid + " > td.statuscol4").append('<a href="' + edit1 + name2 + '"><img class="statususericon" title="Edit ' +
-						name1 + ': ' + name3 + (item.desc ? '\n' + item.desc.replace('&#13;', '') : '') + '" src="image?i=IC_' + name2 + '"></img></a>');
+						name1 + ': ' + name3 + (item.desc ? '\n' + item.desc.replace('&#13;', '') : '') + '" src="image?i=IC_' + name2 + '"></a>');
 				} else {
 					$(uid + " > td.statuscol4").append('<a href="' + edit1 + name2 + '" title="Edit ' + name1 + ': ' +
 						name3 + (item.desc ? '\n' + item.desc.replace('&#13;', '') : '') + '\n' + item.upicmissing + '">' + name3 + '</a>');
@@ -1272,8 +1186,8 @@ function updateStatuspage(data) {
 
 			if (!is_nopoll('statuscol9')) {
 				if (data.oscam.piconenabled == "1" && item.protoicon) {
-					$(uid + " > td.statuscol9").append('<img class="protoicon" title="Protocol ' + item.protocol + ' ' + 
-						item.protocolext + '" alt="IC_' + item.protoicon + '" src="image?i=IC_' + item.protoicon + '"></img>');
+					$(uid + " > td.statuscol9").append('<img class="protoicon" title="Protocol ' + item.protocol + ' ' +
+						item.protocolext + '" alt="IC_' + item.protoicon + '" src="image?i=IC_' + item.protoicon + '">');
 				} else {
 					$(uid + " > td.statuscol9").attr('title', item.protocolext).text(item.protocol);
 				}
@@ -1286,8 +1200,8 @@ function updateStatuspage(data) {
 		if ($(uid + " > td.statuscol4").text().match('anonymous')) {
 			if (!is_nopoll('statuscol9')) {
 				if (data.oscam.piconenabled == "1" && item.protoicon) {
-					$(uid + " > td.statuscol9").html('<img class="protoicon" title="Protocol ' + item.protocol + ' ' + 
-						item.protocolext + '" alt="IC_' + item.protoicon + '" src="image?i=IC_' + item.protoicon + '"></img>');
+					$(uid + " > td.statuscol9").html('<img class="protoicon" title="Protocol ' + item.protocol + ' ' +
+						item.protocolext + '" alt="IC_' + item.protoicon + '" src="image?i=IC_' + item.protoicon + '">');
 				} else {
 					$(uid + " > td.statuscol9").attr('title', item.protocolext).text(item.protocol);
 				}
@@ -1297,7 +1211,7 @@ function updateStatuspage(data) {
 				if (data.oscam.piconenabled == "1" && !item.upicmissing) {
 					$(uid + " > td.statuscol4").html('<a href="user_edit.html?user=' + item.name_enc +
 						'"><img class="statususericon" title="Edit User: ' + decodeURIComponent(item.name_enc) + item.desc +
-						'" src="image?i=IC_' + item.name_enc + '"></img></a>');
+						'" src="image?i=IC_' + item.name_enc + '"></a>');
 				} else {
 					$(uid + " > td.statuscol4").html('<a href="user_edit.html?user=' + item.name_enc + '" title="Edit User: ' +
 						decodeURIComponent(item.name_enc) + item.desc + item.upicmissing + '">' + decodeURIComponent(item.name_enc) + '</a>');
@@ -1365,9 +1279,7 @@ function updateStatuspage(data) {
 					$(uid + " > td.statuscol13 > a").attr('title', item.request.chname + item.request.chprovider);
 
 					// just to be sure that class of image is set
-					if ($(uid + " > td.statuscol13 > a > img").length) {
-						$(uid + " > td.statuscol13 > a > img").attr('class', 'statususericon');
-					}
+					$(uid + " > td.statuscol13 > a > img").attr('class', 'statususericon');
 
 					newimage = $('<img class="statususericon" src="image?i=IC_' + item.request.picon + '">');
 					newimage.hide();
@@ -1573,15 +1485,6 @@ function updateStatuspage(data) {
 
 
 /*
- * Cacheexpage Functions: Update Page
- */
-function updateCacheexpage(data) {
-
-	updateCacheextotals(data);
-	
-}
-
-/*
  *	General fork into page refresh functions
  */
 function updatePage(data) {
@@ -1606,7 +1509,7 @@ function updatePage(data) {
 		updateLogpage(data);
 		break;
 	case 'cacheex':
-		updateCacheexpage(data);
+		updateCacheextotals(data);
 		break;
 	default:
 		break;
@@ -1628,9 +1531,7 @@ function setPollerr(error) {
 	if (error && !$("#pollerr").length) {
 		$("body").append('<div id="pollerr" style="top:5px;left:5px;background-color:red;color:yellow;">POLLERR</div>');
 	} else {
-		if ($("#pollerr").length) {
-			$("#pollerr").fadeOut('slow').remove();
-		}
+		$("#pollerr").fadeOut('slow').remove();
 	}
 }
 
@@ -1682,7 +1583,7 @@ function setPollrefresh() {
 	// Set pollintervall, if pollrefresh set to 0 disable polling
 	if (pollrefresh) {
 		pollintervall = parseInt(pollrefresh) * 1000;
-		if (pollintervall > 99000) pollintervall == 99000;
+		if (pollintervall > 99000) pollintervall = 99000;
 		if (!nostorage) {
 			if (sessionStorage.pollintervall) pollintervall = sessionStorage.pollintervall;
 			else sessionStorage.pollintervall = pollintervall;
@@ -1698,7 +1599,7 @@ var nostorage = 0;
  * General: Start Polling
  */
 $(document).ready(function () {
-	
+
 	try {
 		if (!localStorage) {
 			nostorage = 1;
@@ -1710,14 +1611,13 @@ $(document).ready(function () {
 		nostorage = 1;
 		$('#regex').remove();
 	}
-	
+
 	// set default to nothing excluded
 	poll_excluded = '';
 
 	// help wiki links
 	if (typeof oscamconf != "undefined") {
-		var language = $('meta[http-equiv="language"]').attr("content");
-		var wikihref = "https://wiki.streamboard.tv/wiki/OSCam/" + language + "/Config/oscam." + oscamconf + "#";
+		var wikihref = "https://git.streamboard.info/common/oscam/-/wikis/pages/configuration/oscam." + oscamconf + "#";
 		$("form table a").click(function () {
 			if (!$(this).attr("href") && !$(this).attr("name")) {
 				if ($(this).data('p')) {
@@ -1743,7 +1643,7 @@ $(document).ready(function () {
 			var saved_regex = localStorage.MAX_SEARCH_PATTERN;
 			MAX_SEARCH_PATTERN = parseInt(saved_regex ? saved_regex : MAX_SEARCH_PATTERN);
 			$('<LI style="display:none;"><span class="colorPicker_def_color"></span><span class="colorPicker_def_fcolor"></span></LI>').insertBefore(".regexdata_save");
-			
+
 			var beep_disabled = ' disabled="disabled" title="Not supported by your browser"';
 			var contextClass = (window.AudioContext || window.webkitAudioContext || window.mozAudioContext || window.oAudioContext || window.msAudioContext);
 			if (contextClass) { beep_disabled = ''; }
@@ -1795,7 +1695,6 @@ $(document).ready(function () {
 			break;
 
 		default:
-			//do nothing
 
 			break;
 		}
@@ -1829,7 +1728,7 @@ function decodeVideoguardEMM(text, target, addHideButton) {
 		html += '<p><input type="button" value="Hide" title="Hide" onclick="$(\'' + target + '\').css(\'display\', \'none\');" /></p><br/>';
 	}
 
-  var AddTextType = {"data":"Data", "length":"Length", "type":"Type", "emmType":"EMM-Type", "encryptionType":"Encryption Type", 
+  var AddTextType = {"data":"Data", "length":"Length", "type":"Type", "emmType":"EMM-Type", "encryptionType":"Encryption Type",
   	"keyIndex":"Key-Index", "keyIndex2":"Key-Index2", "fixedValue":"Fixed Value", "pairingDevice":"Pairing Device", "date":"Date",
   	"checksum":"Checksum", "emmStartMarker":"EMM Marker", "cardSerial":"Serial Number (Smartcard)",
   	"boxSerial":"Serial Number (Receiver)", "emmEndMarker":"Sub-EMM End", "rest":"rest ????",
@@ -1846,7 +1745,7 @@ function decodeVideoguardEMM(text, target, addHideButton) {
 		for (var i = 0; i < count; i++) {
 			var v = bytes.shift();
 			if (typeof v === 'undefined') {
-				v = '??';
+				v = 'XX';
 			}
 			html += v + ' ';
 			ret += v;
@@ -1861,7 +1760,7 @@ function decodeVideoguardEMM(text, target, addHideButton) {
 					text += " (cccam)";
 				}
 				break;
-			
+
 			case AddTextType.mpegSectionLength:
 				var len = ((parseInt(parm, 16) << 8) + parseInt(ret, 16)) & 0x0FFF;
 				text += ' - <b>' + len + '</b>';
@@ -1871,9 +1770,9 @@ function decodeVideoguardEMM(text, target, addHideButton) {
 				} else {
 					text += ' - <font style="color:#F00000"><b>FAIL (' + bytes.length + ')</b></font>';
 				}
-				ret = len;			
+				ret = len;
 				break;
-			
+
 			case AddTextType.length:
 			case AddTextType.cardEmmLength:
 			case AddTextType.cardNanoLength:
@@ -1892,25 +1791,25 @@ function decodeVideoguardEMM(text, target, addHideButton) {
 				ret = len;
 				break;
 			case AddTextType.type:
-			
+
 				var type = parseInt(ret, 16) & 0xC0;
 				var subEmmCount = ((parseInt(ret, 16) & 0x30) >> 16) + 1;
-				
+
 				if (type == 0x40) {
 					text += ' - <b>unique</b> EMM For Smartcard';
-				} 
+				}
 				else if (type == 0xC0) {
 					text += ' - <b>unique</b> EMM For Receiver/CAM';
-				} 
+				}
 				else if (type == 0x80) {
 					text += ' - <b>shared</b> EMM For Smartcard';
-				} 
+				}
 				else {
 					text += ' - <b>global</b> EMM';
 				}
-				
+
 				text += ' (' + subEmmCount + ' Sub EMMs)';
-				
+
 				break;
 
 			case AddTextType.emmType:
@@ -1944,7 +1843,7 @@ function decodeVideoguardEMM(text, target, addHideButton) {
 				}
 
 				break;
-				
+
 			case AddTextType.cardNanoType:
 				switch (ret) {
 					case '01':
@@ -1964,7 +1863,7 @@ function decodeVideoguardEMM(text, target, addHideButton) {
 						break;
 				}
 				break;
-					
+
 			case AddTextType.irdNanoType:
 				switch (ret) {
 					case '02':
@@ -1982,7 +1881,7 @@ function decodeVideoguardEMM(text, target, addHideButton) {
 						break;
 				}
 				break;
-					
+
 			case AddTextType.filterNanoType:
 				switch (ret) {
 					case '30':
@@ -1996,21 +1895,18 @@ function decodeVideoguardEMM(text, target, addHideButton) {
 						break;
 				}
 				break;
-				
+
 			case AddTextType.keyIndex:
 
-				if (!isV13V14V15) {
+				if (!isV14V15) {
 					text += ' - <b>' + ret + '</b>';
 				}
 
 				switch (ret) {
 					case '01':
-						text += ' - <b>V13</b>';
-						break;
-					case '02':
 						text += ' - <b>V14</b>';
 						break;
-					case '03':
+					case '02':
 						text += ' - <b>V15</b>';
 						break;
 					default:
@@ -2040,18 +1936,18 @@ function decodeVideoguardEMM(text, target, addHideButton) {
 
 				var bin = parseInt(b[2] + b[3], 16);
 				var time = {};
-				time.s = ((bin & parseInt('11111', 2)) * 2);
+				time.s = ((bin & 0x1F) * 2);
 				bin = bin >>> 5;
-				time.m = (bin & parseInt('111111', 2));
+				time.m = (bin & 0x3F);
 				bin = bin >>> 6;
-				time.h = (bin & parseInt('11111', 2));
+				time.h = (bin & 0x1F);
 				bin = bin >>> 5;
 
 				bin = parseInt(b[0] + b[1], 16);
 				var date = {};
-				date.d = (bin & parseInt('11111111', 2));
+				date.d = (bin & 0xFF);
 				bin = bin >>> 8;
-				date.m = (bin & parseInt('11111111', 2));
+				date.m = (bin & 0xFF);
 				bin = bin >>> 8;
 
 				date.y = parseInt(date.m / 12) + 2004;
@@ -2064,17 +1960,17 @@ function decodeVideoguardEMM(text, target, addHideButton) {
 			case AddTextType.irdEmmChecksum:
 				var checksumData = parseInt(ret, 16);
 				var checksum = 0x00;
-					
+
 				for(var i = 0; i < parm.length; i++) {
 					checksum += parseInt(parm[i], 16);
 					checksum &= 0xFF;
 				}
-				
+
 				if (checksumData == checksum) {
 					text += ' - <font style="color:#009900"><b>OK</b></font>';
 				} else {
 					text += ' - <font style="color:#F00000"><b>FAIL (' + checksum.toString(16).toUpperCase() + ')</b></font>';
-				}		
+				}
 				break;
 		}
 
@@ -2085,7 +1981,7 @@ function decodeVideoguardEMM(text, target, addHideButton) {
 	function ReadSingleCardEMM() {
 		var cardEmmLength = addText(1, '#00F', AddTextType.cardEmmLength);
 		var remainingDataLength = cardEmmLength;
-		
+
 		while (remainingDataLength > 0 && bytes.length) {
 			var cardNanoType = addText(1, '#008000', AddTextType.cardNanoType);
 
@@ -2111,13 +2007,13 @@ function decodeVideoguardEMM(text, target, addHideButton) {
 				"44": 0x04,
 				"4E": 0x04,
 				"7A": 0x02,
-				
+
 				"02": 0x01,
 				"03": 0x03,
 				"04": 0x00,
 				"48": 0x00,
 				"C0": 0x00,
-				
+
 			};
 
 			if (fixedSizeNanos[cardNanoType] != undefined) {
@@ -2204,18 +2100,14 @@ function decodeVideoguardEMM(text, target, addHideButton) {
 	}
 }
 
-	// ----------------------------------------------------------------------
-	// ----------------------------------------------------------------------
-	// ----------------------------------------------------------------------
-	
 	var partOfLength = bytes[1];
 	addText(2, '#000', AddTextType.emmStartMarker);
 	addText(1, '#00F', AddTextType.mpegSectionLength, partOfLength);
-	
+
 	var filterByte = parseInt(addText(1, '#199a8d', AddTextType.type), 16);
 	var type = filterByte & 0xC0;
 	var subEmmCount = ((filterByte & 0x30) >> 16) + 1;
-	
+
 	if(partOfLength != 0) { // partOfLength == 0 for emms by cccam clients, these do not have the serials part
 		for(var i = 0; i < subEmmCount; i++) {
  			if (type == 0x40) { // unique: card
@@ -2244,7 +2136,7 @@ function decodeVideoguardEMM(text, target, addHideButton) {
 		if (irdEmmLength > 0) {
 			switch (emmtype) {
 				case '02':
-					
+
 					var remainingDataLength = irdEmmLength - 1;
 					while(remainingDataLength > 0 && bytes.length) {
 						remainingDataLength -= ReadIrdNano();
@@ -2254,7 +2146,7 @@ function decodeVideoguardEMM(text, target, addHideButton) {
 				case '07':
 					var filterSectionLength = addText(1, '#00F', AddTextType.filterSectionLength);
 					var remainingDataLength = filterSectionLength;
-					
+
 					while (remainingDataLength > 0 && bytes.length) {
 						var filterNano = addText(1, '#008000', AddTextType.filterNanoType);
 						switch (filterNano) {
@@ -2273,13 +2165,13 @@ function decodeVideoguardEMM(text, target, addHideButton) {
 								break;
 						}
 					}
-					
+
 					var remainingDataLength = irdEmmLength - 1 - filterSectionLength - 1;
 					while(remainingDataLength > 0 && bytes.length) {
 						remainingDataLength -= ReadIrdNano();
 					}
 					break;
-					
+
 				default:
 					addText(irdEmmLength - 1, '#000', AddTextType.data);
 					break;
@@ -2413,27 +2305,24 @@ function decodeVideoguardEMM(text, target, addHideButton) {
 	};
 	e.extend(true, e.fn.colorPicker, {
 		toHex: function (e) {
-			if (e.match(/[0-9A-F]{6}|[0-9A-F]{3}$/i)) {
-				return e.charAt(0) === "#" ? e : "#" + e
-			} else if (e.match(/^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$/)) {
-				var t = [parseInt(RegExp.$1, 10), parseInt(RegExp.$2, 10), parseInt(RegExp.$3, 10)],
-					n = function (e) {
-						if (e.length < 2) {
-							for (var t = 0, n = 2 - e.length; t < n; t++) {
-								e = "0" + e
-							}
-						}
-						return e
-					};
-				if (t.length === 3) {
-					var r = n(t[0].toString(16)),
-						i = n(t[1].toString(16)),
-						s = n(t[2].toString(16));
-					return "#" + r + i + s
-				}
-			} else {
+			var hex = e.match(/^#?([0-9A-F]{3}|[0-9A-F]{6})$/i);
+			if (hex && hex[0] === e) {
+				return "#" + hex[1]
+			}
+			var rgb = e.match(/^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$/);
+			if (!rgb || rgb[0] !== e) {
 				return false
 			}
+			var channels = [parseInt(rgb[1], 10), parseInt(rgb[2], 10), parseInt(rgb[3], 10)],
+				hexColor = "#";
+			for (var channel = 0; channel < channels.length; channel++) {
+				if (channels[channel] > 255) {
+					return false
+				}
+				var hexChannel = channels[channel].toString(16);
+				hexColor += hexChannel.length < 2 ? "0" + hexChannel : hexChannel;
+			}
+			return hexColor
 		},
 		checkMouse: function (r, i) {
 			var s = n,
@@ -2546,7 +2435,7 @@ function decodeVideoguardEMM(text, target, addHideButton) {
 						var o = typeof s !== "undefined" ? s : r.text();
 						a.push([o, n])
 					});
-					a.sort(function (e, t, s) {
+					a.sort(function (e, t) {
 						return f(e[0], t[0], o)
 					});
 					if (o != s.ASC) a.reverse();
@@ -2619,3 +2508,505 @@ function decodeVideoguardEMM(text, target, addHideButton) {
 
 // Create Base64 Object
 var Base64={_keyStr:"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=",encode:function(e){var t="";var n,r,i,s,o,u,a;var f=0;e=Base64._utf8_encode(e);while(f<e.length){n=e.charCodeAt(f++);r=e.charCodeAt(f++);i=e.charCodeAt(f++);s=n>>2;o=(n&3)<<4|r>>4;u=(r&15)<<2|i>>6;a=i&63;if(isNaN(r)){u=a=64}else if(isNaN(i)){a=64}t=t+this._keyStr.charAt(s)+this._keyStr.charAt(o)+this._keyStr.charAt(u)+this._keyStr.charAt(a)}return t},decode:function(e){var t="";var n,r,i;var s,o,u,a;var f=0;e=e.replace(/[^A-Za-z0-9\+\/\=]/g,"");while(f<e.length){s=this._keyStr.indexOf(e.charAt(f++));o=this._keyStr.indexOf(e.charAt(f++));u=this._keyStr.indexOf(e.charAt(f++));a=this._keyStr.indexOf(e.charAt(f++));n=s<<2|o>>4;r=(o&15)<<4|u>>2;i=(u&3)<<6|a;t=t+String.fromCharCode(n);if(u!=64){t=t+String.fromCharCode(r)}if(a!=64){t=t+String.fromCharCode(i)}}t=Base64._utf8_decode(t);return t},_utf8_encode:function(e){e=e.replace(/\r\n/g,"\n");var t="";for(var n=0;n<e.length;n++){var r=e.charCodeAt(n);if(r<128){t+=String.fromCharCode(r)}else if(r>127&&r<2048){t+=String.fromCharCode(r>>6|192);t+=String.fromCharCode(r&63|128)}else{t+=String.fromCharCode(r>>12|224);t+=String.fromCharCode(r>>6&63|128);t+=String.fromCharCode(r&63|128)}}return t},_utf8_decode:function(e){var t="";var n=0;var r=c1=c2=0;while(n<e.length){r=e.charCodeAt(n);if(r<128){t+=String.fromCharCode(r);n++}else if(r>191&&r<224){c2=e.charCodeAt(n+1);t+=String.fromCharCode((r&31)<<6|c2&63);n+=2}else{c2=e.charCodeAt(n+1);c3=e.charCodeAt(n+2);t+=String.fromCharCode((r&15)<<12|(c2&63)<<6|c3&63);n+=3}}return t}}
+
+/*
+ * OSCam WebIf Wiki Help System
+ * If wikiInternal is true (set by server when WEBIF_WIKI is compiled in),
+ * show local wiki popup. Otherwise, open external wiki directly (old behavior).
+ */
+var wikiPopupHtml = '<div id="wikiPopup" class="wiki-popup">' +
+	'<div class="wiki-popup-header">' +
+		'<a class="wiki-popup-title" href="#" target="_blank"></a>' +
+		'<span class="wiki-popup-reset" title="Reset position and size">&#8634;</span>' +
+		'<span class="wiki-popup-close" title="Close">&times;</span>' +
+	'</div>' +
+	'<div class="wiki-popup-content"></div>' +
+	'</div>';
+
+var wikiDragState = { isDragging: false, startX: 0, startY: 0, startLeft: 0, startTop: 0 };
+var wikiSavedLeft = localStorage.getItem('wikiPopupLeft');
+var wikiSavedWidth = localStorage.getItem('wikiPopupWidth');
+var wikiSavedHeight = localStorage.getItem('wikiPopupHeight');
+var wikiDefaultWidth = 400;
+var wikiLastLinkOffset = 0;
+var wikiUserResized = !!(wikiSavedWidth || wikiSavedHeight);
+var wikiCurrentLink = null;
+var wikiConnectorLine = null;
+
+/* Draw connector line between link and popup */
+function updateWikiConnector() {
+	if (!wikiCurrentLink || !$('#wikiPopup').is(':visible')) {
+		if (wikiConnectorLine) {
+			wikiConnectorLine.remove();
+			wikiConnectorLine = null;
+		}
+		return;
+	}
+
+	var $link = wikiCurrentLink;
+	var $popup = $('#wikiPopup');
+
+	/* Calculate positions */
+	var linkOffset = $link.offset();
+	var linkRight = linkOffset.left + $link.outerWidth();
+	var linkCenterY = linkOffset.top + $link.outerHeight() / 2;
+
+	var popupOffset = $popup.offset();
+	var popupLeft = popupOffset.left;
+	var popupCenterY = popupOffset.top + 20; /* Connect to header area */
+
+	/* Create or update SVG line */
+	if (!wikiConnectorLine) {
+		wikiConnectorLine = $('<svg class="wiki-connector"><line/></svg>');
+		$('body').append(wikiConnectorLine);
+	}
+
+	/* Position SVG to cover the area between link and popup */
+	var minX = Math.min(linkRight, popupLeft) - 5;
+	var maxX = Math.max(linkRight, popupLeft) + 5;
+	var minY = Math.min(linkCenterY, popupCenterY) - 5;
+	var maxY = Math.max(linkCenterY, popupCenterY) + 5;
+
+	wikiConnectorLine.css({
+		position: 'absolute',
+		left: minX,
+		top: minY,
+		width: maxX - minX,
+		height: maxY - minY,
+		pointerEvents: 'none',
+		zIndex: 1
+	});
+
+	wikiConnectorLine.find('line').attr({
+		x1: linkRight - minX,
+		y1: linkCenterY - minY,
+		x2: popupLeft - minX,
+		y2: popupCenterY - minY,
+		stroke: '#ffcc00',
+		'stroke-width': 2
+	});
+}
+
+function removeWikiConnector() {
+	if (wikiConnectorLine) {
+		wikiConnectorLine.remove();
+		wikiConnectorLine = null;
+	}
+}
+
+$(function() {
+	if (typeof oscamconf === 'undefined') return;
+
+	/* Check if internal wiki is enabled (WEBIF_WIKI compiled in) */
+	if (typeof wikiInternal === 'undefined' || wikiInternal !== true) {
+		/* No internal wiki - external wiki links are handled in document.ready above */
+		return;
+	}
+
+	/* Internal wiki enabled - setup popup and override click handler */
+	$('body').append(wikiPopupHtml);
+
+	$('.wiki-popup-close').click(function() {
+		$('#wikiPopup').fadeOut(200);
+		removeWikiConnector();
+		if (wikiCurrentLink) {
+			wikiCurrentLink.removeClass('wiki-active');
+			wikiCurrentLink = null;
+		}
+	});
+
+	$('.wiki-popup-reset').click(function() {
+		localStorage.removeItem('wikiPopupLeft');
+		localStorage.removeItem('wikiPopupWidth');
+		localStorage.removeItem('wikiPopupHeight');
+		wikiSavedLeft = null;
+		wikiSavedWidth = null;
+		wikiSavedHeight = null;
+		wikiUserResized = false;
+		var $popup = $('#wikiPopup');
+		/* Recalculate position based on current link */
+		if (wikiCurrentLink) {
+			var offset = wikiCurrentLink.offset();
+			wikiLastLinkOffset = offset.left + wikiCurrentLink.outerWidth();
+			var defaultLeft = wikiLastLinkOffset + 10;
+			if (defaultLeft + 420 > $(window).width()) {
+				defaultLeft = $(window).width() - 420;
+			}
+			$popup.css({ width: wikiDefaultWidth, height: 'auto', left: defaultLeft, top: offset.top - 10 });
+		} else {
+			var defaultLeft = wikiLastLinkOffset + 10;
+			if (defaultLeft + 420 > $(window).width()) {
+				defaultLeft = $(window).width() - 420;
+			}
+			$popup.css({ width: wikiDefaultWidth, height: 'auto', left: defaultLeft });
+		}
+		setTimeout(updateWikiConnector, 50);
+	});
+
+	$(document).click(function(e) {
+		if (!$(e.target).closest('#wikiPopup').length &&
+		    !$(e.target).closest('form table a').length) {
+			$('#wikiPopup').fadeOut(200);
+			removeWikiConnector();
+			if (wikiCurrentLink) {
+				wikiCurrentLink.removeClass('wiki-active');
+				wikiCurrentLink = null;
+			}
+		}
+	});
+
+	$(document).keydown(function(e) {
+		if (e.keyCode === 27) {
+			$('#wikiPopup').fadeOut(200);
+			removeWikiConnector();
+			if (wikiCurrentLink) {
+				wikiCurrentLink.removeClass('wiki-active');
+				wikiCurrentLink = null;
+			}
+		}
+		/* Arrow keys to navigate between parameters when popup is open */
+		if ((e.keyCode === 38 || e.keyCode === 40) && $('#wikiPopup').is(':visible') && wikiCurrentLink) {
+			var $allLinks = $('form table a').filter(function() {
+				return !$(this).attr('href') && $(this).text().trim();
+			});
+			var currentIndex = $allLinks.index(wikiCurrentLink);
+			var newIndex;
+			if (e.keyCode === 38) {
+				/* Arrow up - previous parameter */
+				if (currentIndex > 0) {
+					e.preventDefault();
+					newIndex = currentIndex - 1;
+					var $newLink = $allLinks.eq(newIndex);
+					$newLink.click();
+					/* Scroll into view if needed */
+					var linkTop = $newLink.offset().top;
+					var scrollTop = $(window).scrollTop();
+					if (linkTop < scrollTop + 50) {
+						$('html, body').animate({ scrollTop: linkTop - 100 }, 150);
+					}
+				}
+			} else {
+				/* Arrow down - next parameter */
+				if (currentIndex < $allLinks.length - 1) {
+					e.preventDefault();
+					newIndex = currentIndex + 1;
+					var $newLink = $allLinks.eq(newIndex);
+					$newLink.click();
+					/* Scroll into view if needed */
+					var linkBottom = $newLink.offset().top + $newLink.outerHeight();
+					var windowBottom = $(window).scrollTop() + $(window).height();
+					if (linkBottom > windowBottom - 50) {
+						$('html, body').animate({ scrollTop: $newLink.offset().top - $(window).height() + 150 }, 150);
+					}
+				}
+			}
+		}
+	});
+
+	/* Drag functionality for popup */
+	$('.wiki-popup-header').css('cursor', 'move').on('mousedown', function(e) {
+		if ($(e.target).hasClass('wiki-popup-close') || $(e.target).hasClass('wiki-popup-reset') || $(e.target).hasClass('wiki-popup-title')) return;
+		wikiDragState.isDragging = true;
+		wikiDragState.startX = e.pageX;
+		wikiDragState.startY = e.pageY;
+		wikiDragState.startLeft = parseInt($('#wikiPopup').css('left')) || 0;
+		wikiDragState.startTop = parseInt($('#wikiPopup').css('top')) || 0;
+		e.preventDefault();
+	});
+
+	/* Touch support for drag */
+	$('.wiki-popup-header').on('touchstart', function(e) {
+		if ($(e.target).hasClass('wiki-popup-close') || $(e.target).hasClass('wiki-popup-reset') || $(e.target).hasClass('wiki-popup-title')) return;
+		var touch = e.originalEvent.touches[0];
+		wikiDragState.isDragging = true;
+		wikiDragState.startX = touch.pageX;
+		wikiDragState.startY = touch.pageY;
+		wikiDragState.startLeft = parseInt($('#wikiPopup').css('left')) || 0;
+		wikiDragState.startTop = parseInt($('#wikiPopup').css('top')) || 0;
+	});
+
+	$(document).on('touchmove', function(e) {
+		if (!wikiDragState.isDragging) return;
+		var touch = e.originalEvent.touches[0];
+		var newLeft = wikiDragState.startLeft + (touch.pageX - wikiDragState.startX);
+		var newTop = wikiDragState.startTop + (touch.pageY - wikiDragState.startY);
+		newLeft = Math.max(0, Math.min(newLeft, $(window).width() - 420));
+		newTop = Math.max(0, newTop);
+		$('#wikiPopup').css({ left: newLeft, top: newTop });
+		updateWikiConnector();
+		e.preventDefault();
+	});
+
+	$(document).on('touchend', function() {
+		if (wikiDragState.isDragging) {
+			wikiDragState.isDragging = false;
+			wikiSavedLeft = $('#wikiPopup').css('left');
+			localStorage.setItem('wikiPopupLeft', wikiSavedLeft);
+		}
+	});
+
+	$(document).on('mousemove', function(e) {
+		if (!wikiDragState.isDragging) return;
+		var newLeft = wikiDragState.startLeft + (e.pageX - wikiDragState.startX);
+		var newTop = wikiDragState.startTop + (e.pageY - wikiDragState.startY);
+		newLeft = Math.max(0, Math.min(newLeft, $(window).width() - 420));
+		newTop = Math.max(0, newTop);
+		$('#wikiPopup').css({ left: newLeft, top: newTop });
+		updateWikiConnector();
+	});
+
+	$(document).on('mouseup', function() {
+		if (wikiDragState.isDragging) {
+			wikiDragState.isDragging = false;
+			wikiSavedLeft = $('#wikiPopup').css('left');
+			localStorage.setItem('wikiPopupLeft', wikiSavedLeft);
+		}
+	});
+
+	/* Save size after user resize */
+	var wikiLastWidth = 0;
+	var wikiLastHeight = 0;
+	$('#wikiPopup').on('mouseup', function() {
+		var w = $(this).width();
+		var h = $(this).height();
+		if (wikiLastWidth && wikiLastHeight && (w !== wikiLastWidth || h !== wikiLastHeight)) {
+			wikiUserResized = true;
+			wikiSavedWidth = w;
+			wikiSavedHeight = h;
+			localStorage.setItem('wikiPopupWidth', wikiSavedWidth);
+			localStorage.setItem('wikiPopupHeight', wikiSavedHeight);
+		}
+		wikiLastWidth = w;
+		wikiLastHeight = h;
+	});
+
+	$('form table a').off('click').click(function(e) {
+		e.preventDefault();
+		e.stopPropagation();
+
+		/* Remove highlight from previous link */
+		if (wikiCurrentLink) {
+			wikiCurrentLink.removeClass('wiki-active');
+		}
+
+		/* Store current link for keyboard navigation and highlight it */
+		wikiCurrentLink = $(this);
+		wikiCurrentLink.addClass('wiki-active');
+
+		/* Get real input name for internal wiki lookup */
+		var $cell = $(this).parent();
+		var inputName = null;
+
+		/* Try 1: Input in next cell (standard layout) */
+		var $input = $cell.next().find('input,select,textarea').first();
+
+		/* Try 2: Input in same cell */
+		if (!$input.length) {
+			$input = $cell.find('input,select,textarea').first();
+		}
+
+		/* Try 3: For TH headers (like services), look in same column of next row */
+		if (!$input.length && $cell.is('th')) {
+			var cellIndex = $cell.index();
+			var $nextRow = $cell.closest('tr').next('tr');
+			if ($nextRow.length) {
+				var $correspondingCell = $nextRow.find('td, th').eq(cellIndex);
+				$input = $correspondingCell.find('input,select,textarea').first();
+			}
+		}
+
+		if ($input.length) {
+			inputName = $input.attr('name');
+		}
+
+		/* Get param for external wiki link (use data-p override if present) */
+		var externalParam = $(this).data('p') || inputName;
+
+		if (!inputName) return;
+
+		/* Extract section from form's hidden part input */
+		var section = $('input[name="part"]').val() || '';
+
+		var $link = $(this);
+		var $popup = $('#wikiPopup');
+
+		$('.wiki-popup-title').text(inputName).attr('href',
+			'https://git.streamboard.info/common/oscam/-/wikis/pages/configuration/oscam.' + oscamconf + '#' + externalParam);
+		$('.wiki-popup-content').html('<div class="wiki-loading">Loading...</div>');
+
+		var offset = $link.offset();
+		wikiLastLinkOffset = offset.left + $link.outerWidth();
+		var leftPos;
+		if (wikiSavedLeft) {
+			leftPos = parseInt(wikiSavedLeft);
+		} else {
+			leftPos = offset.left + $link.outerWidth() + 10;
+			if (leftPos + 420 > $(window).width()) {
+				leftPos = $(window).width() - 420;
+			}
+		}
+		$popup.css({
+			top: offset.top - 10,
+			left: leftPos,
+			width: wikiUserResized && wikiSavedWidth ? parseInt(wikiSavedWidth) : wikiDefaultWidth,
+			height: wikiUserResized && wikiSavedHeight ? parseInt(wikiSavedHeight) : 'auto',
+			'max-width': $(window).width() - 20,
+			'max-height': $(window).height() - 20
+		}).fadeIn(200);
+
+		/* Draw connector line */
+		setTimeout(updateWikiConnector, 50);
+
+		/* Update last size for resize detection */
+		setTimeout(function() {
+			wikiLastWidth = $popup.width();
+			wikiLastHeight = $popup.height();
+		}, 250);
+
+		$.ajax({
+			url: 'wiki.json',
+			type: 'GET',
+			data: { config: oscamconf, section: section, param: inputName },
+			dataType: 'json',
+			success: function(data) {
+				if (data && data.text) {
+					var html = formatWikiText(data.text);
+					$('.wiki-popup-content').html(html);
+				} else {
+					$('.wiki-popup-content').html(
+						'<div class="wiki-nohelp">No help available for this parameter.<br><br>' +
+						'<a href="https://git.streamboard.info/common/oscam/-/wikis/pages/configuration/oscam.' +
+						oscamconf + '#' + externalParam + '" target="_blank">View Wiki &rarr;</a></div>'
+					);
+				}
+			},
+			error: function() {
+				$('.wiki-popup-content').html(
+					'<div class="wiki-error">Failed to load help.<br><br>' +
+					'<a href="https://git.streamboard.info/common/oscam/-/wikis/pages/configuration/oscam.' +
+					oscamconf + '#' + externalParam + '" target="_blank">View Wiki &rarr;</a></div>'
+				);
+			}
+		});
+	});
+});
+
+function formatWikiText(text) {
+	if (!text) return '';
+
+	/* Convert escaped newlines to real newlines first */
+	text = text.replace(/\\n/g, '\n');
+
+	text = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+	text = text.replace(/```(\w*)\n([\s\S]*?)```/g, '<pre class="wiki-code">$2</pre>');
+	text = text.replace(/```([\s\S]*?)```/g, '<pre class="wiki-code">$1</pre>');
+	text = text.replace(/`([^`]+)`/g, '<code>$1</code>');
+	text = text.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+	text = text.replace(/^### (.+)$/gm, '<h4>$1</h4>');
+	text = text.replace(/^## (.+)$/gm, '<h3>$1</h3>');
+	text = text.replace(/\n/g, '<br>');
+	text = text.replace(/<\/pre><br>/g, '</pre>');
+
+	return '<div class="wiki-text">' + text + '</div>';
+}
+
+/* Wiki documentation status toggle - shows icons for missing/review/ok documentation */
+$(document).ready(function() {
+	if (typeof oscamconf === 'undefined' || typeof wikiInternal === 'undefined' || wikiInternal !== true) {
+		return;
+	}
+
+	var wikiStatusLoaded = false;
+	var wikiStatusVisible = false;
+
+	/* Support different table classes: config, configreader, configuser, configservices, writeemm */
+	var $allTables = $('table.config, table.configreader, table.configuser, table.configservices, table.writeemm');
+	if (!$allTables.length) return;
+
+	/* Only make the FIRST table header clickable */
+	var $firstHeader = $allTables.find('th[colspan]').first();
+	if (!$firstHeader.length) return;
+
+	$firstHeader.css('cursor', 'pointer').attr('title', 'Click to toggle documentation status icons');
+
+	$firstHeader.click(function() {
+		if (!wikiStatusLoaded) {
+			/* Load status for all parameters */
+			$.ajax({
+				url: 'wiki_status.json',
+				type: 'GET',
+				data: { config: oscamconf },
+				dataType: 'json',
+				success: function(data) {
+					if (data) {
+						/* Method 1: Find all <A> tags that are parameter labels */
+						$allTables.find('a').each(function() {
+							var $a = $(this);
+
+							/* Skip if already has icon */
+							if ($a.find('.wiki-status-icon').length) return;
+
+							/* Skip links with href (real links, not labels) */
+							if ($a.attr('href')) return;
+
+							/* Skip if no text */
+							var labelText = $a.text().trim();
+							if (!labelText) return;
+
+							/* Find associated input name */
+							var paramName = null;
+							var $cell = $a.closest('td, th');
+
+							/* Try 1: Input in same cell */
+							var $input = $cell.find('input,select,textarea').first();
+
+							/* Try 2: Input in next cell */
+							if (!$input.length) {
+								$input = $cell.next('td, th').find('input,select,textarea').first();
+							}
+
+							/* Try 3: For TH headers, look in same column of next row */
+							if (!$input.length && $cell.is('th')) {
+								var cellIndex = $cell.index();
+								var $nextRow = $cell.closest('tr').next('tr');
+								if ($nextRow.length) {
+									var $correspondingCell = $nextRow.find('td, th').eq(cellIndex);
+									$input = $correspondingCell.find('input,select,textarea').first();
+								}
+							}
+
+							if ($input.length) {
+								paramName = $input.attr('name');
+							}
+
+							if (!paramName) return;
+
+							var status = data[paramName];
+							var icon = '';
+							var tooltip = '';
+							if (status === 'missing') { icon = '❗ '; tooltip = 'Documentation missing'; }
+							else if (status === 'review') { icon = '⚠️ '; tooltip = 'Documentation needs review'; }
+							else if (status === 'ok') { icon = '✅ '; tooltip = 'Documentation complete'; }
+
+							if (icon) {
+								$a.prepend('<span class="wiki-status-icon" title="' + tooltip + '">' + icon + '</span>');
+							}
+						});
+
+						wikiStatusLoaded = true;
+						wikiStatusVisible = true;
+						$('.wiki-status-icon').addClass('visible');
+					}
+				}
+			});
+		} else {
+			/* Toggle visibility for ALL icons */
+			wikiStatusVisible = !wikiStatusVisible;
+			if (wikiStatusVisible) {
+				$('.wiki-status-icon').addClass('visible');
+			} else {
+				$('.wiki-status-icon').removeClass('visible');
+			}
+		}
+	});
+});

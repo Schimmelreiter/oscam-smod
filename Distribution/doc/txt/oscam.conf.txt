@@ -393,6 +393,9 @@ DESCRIPTIONS
        httprefresh = seconds
 	  status refresh in seconds, default:none
 
+       httpmaxrequestsize = bytes
+	  maximum accepted HTTP request size for WebIF, minimum:1024, default:102400
+
        httphideidleclients = 0|1
 	  1 = enables hiding clients after idle time set in parameter hideclient_to, default:0
 
@@ -791,6 +794,9 @@ DESCRIPTIONS
        listen_port = 0|port
 	  TCP/IP port for SAT IP clients, filtering has to be done on client site, 0 = disabled, default:0
 
+       serverip = IP address
+	  bind service to specified IP address, default:none
+
        user = username
 	  user name for DVB API client, default:anonymous
 
@@ -860,6 +866,12 @@ DESCRIPTIONS
 
        write_sdt_prov = 0|1
 	  mode writing provider name into oscam.srvid2 file:
+
+	   0 = disabled (default)
+	   1 = enabled
+
+       demuxer_fix = 0|1
+	  try fixing audio/video sync errors:
 
 	   0 = disabled (default)
 	   1 = enabled

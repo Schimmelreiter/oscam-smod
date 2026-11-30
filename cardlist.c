@@ -374,8 +374,8 @@ void findatr(struct s_reader *reader) {
 			reader->nuid_length = sizeof(nuid);
 			memcpy(reader->idird, idird, sizeof(idird));
 			reader->idird_length = sizeof(idird);
-			memcpy(reader->cwekey0, cwpk, sizeof(cwpk));
-			reader->cwekey0_length = sizeof(cwpk);
+			memcpy(reader->cwekey[0], cwpk, sizeof(cwpk));
+			reader->cwekey_length[0] = sizeof(cwpk);
 		} else {
 			rdr_log(reader, "no keys built in, use config values mod1 + mod2 + key3588 + data50 + mod50 + nuid + idird + cwekey0");
 		}
@@ -404,8 +404,8 @@ void findatr(struct s_reader *reader) {
 			reader->nuid_length = sizeof(maxtv_nuid);
 			memcpy(reader->idird, maxtv_idird, sizeof(maxtv_idird));
 			reader->idird_length = sizeof(maxtv_idird);
-			memcpy(reader->cwekey0, maxtv_cwpk, sizeof(maxtv_cwpk));
-			reader->cwekey0_length = sizeof(maxtv_cwpk);
+			memcpy(reader->cwekey[0], maxtv_cwpk, sizeof(maxtv_cwpk));
+			reader->cwekey_length[0] = sizeof(maxtv_cwpk);
 		} else {
 			rdr_log(reader, "no keys built in, use config values mod1 + mod2 + key3588 + data50 + mod50 + nuid + idird + cwekey0");
 		}

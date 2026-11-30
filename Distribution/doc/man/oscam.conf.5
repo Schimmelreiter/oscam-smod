@@ -554,6 +554,11 @@ path for oscam.js javascript, default:none
 status refresh in seconds, default:none
 .RE
 .PP
+\fBhttpmaxrequestsize\fP = \fBbytes\fP
+.RS 3n
+maximum accepted HTTP request size for WebIF, minimum:1024, default:102400
+.RE
+.PP
 \fBhttphideidleclients\fP = \fB0\fP|\fB1\fP
 .RS 3n
 1 = enables hiding clients after idle time set in parameter \fBhideclient_to\fP, default:0
@@ -1135,6 +1140,11 @@ Create file /tmp/.pauseoscam to pause DVB API, e.g. if STB goes into standby and
 TCP/IP port for SAT IP clients, filtering has to be done on client site, 0 = disabled, default:0
 .RE
 .PP
+\fBserverip\fP = \fBIP address\fP
+.RS 3n
+bind service to specified IP address, default:none
+.RE
+.PP
 \fBuser\fP = \fBusername\fP
 .RS 3n
 user name for DVB API client, default:anonymous
@@ -1229,6 +1239,14 @@ mode of provider, channel name and service type auto detection via SDT:
 \fBwrite_sdt_prov\fP = \fB0\fP|\fB1\fP
 .RS 3n
 mode writing provider name into \fBoscam.srvid2\fR file:
+
+ \fB0\fP = disabled (default)
+ \fB1\fP = enabled
+.RE
+.PP
+\fBdemuxer_fix\fP = \fB0\fP|\fB1\fP
+.RS 3n
+try fixing audio/video sync errors:
 
  \fB0\fP = disabled (default)
  \fB1\fP = enabled

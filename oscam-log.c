@@ -238,7 +238,7 @@ int32_t cs_open_logfiles(void)
 	// according to syslog docu: calling closelog is not necessary and calling openlog multiple times is safe
 	// We use openlog to set the default syslog settings so that it's possible to allow switching syslog on and off
 	openlog(syslog_ident, LOG_NDELAY | LOG_PID, LOG_DAEMON);
-	cs_log(">> OSCam << cardserver %s, version " CS_VERSION ", build r" CS_SVN_VERSION " (" CS_TARGET ")", starttext);
+	cs_log(">> OSCam << cardserver %s, version " CS_VERSION "@" CS_GIT_COMMIT " (" CS_TARGET ")", starttext);
 
 	return (fp <= (FILE *)0);
 }
@@ -253,10 +253,7 @@ LLIST *log_history = NULL;
 */
 void cs_reinit_loghist(uint32_t size)
 {
-	if(cfg.loghistorylines != size)
-	{
-		cfg.loghistorylines = size;
-	}
+	cfg.loghistorylines = size;
 }
 #endif
 
@@ -270,7 +267,7 @@ static uint8_t get_log_header(char *txt, int32_t txt_size, uint8_t* hdr_logcount
 	int32_t tmp;
 
 	cs_ftime(&log_ts);
-	time_t walltime = cs_walltime(&log_ts);
+	time_t walltime = log_ts.time;
 	localtime_r(&walltime, &lt);
 
 	tmp = snprintf(txt, txt_size, "[LOG000]%04d/%02d/%02d %02d:%02d:%02d %08X %c ",
@@ -699,26 +696,26 @@ void cs_statistics(struct s_client *client)
 		/* statistics entry start with 's' to filter it out on other end of pipe
 		 * so we can use the same Pipe as Log
 		 */
-		snprintf(buf, sizeof(buf), "s%02d.%02d.%02d %02d:%02d:%02d %3.1f %s %s %d %d %d %d %d %d %d %ld %ld %02d:%02d:%02d %s %04X@%06X:%04X %s\n",
-				 lt.tm_mday, lt.tm_mon + 1, lt.tm_year % 100,
-				 lt.tm_hour, lt.tm_min, lt.tm_sec, cwps,
-				 client->account->usr,
-				 cs_inet_ntoa(client->ip),
-				 client->port,
-				 client->cwfound,
-				 client->cwcache,
-				 client->cwnot,
-				 client->cwignored,
-				 client->cwtout,
-				 client->cwtun,
-				 client->login,
-				 client->last,
-				 fullhours, mins, secs,
-				 get_module(client)->desc,
-				 client->last_caid,
-				 client->last_provid,
-				 client->last_srvid,
-				 channame);
+		snprintf(buf, sizeof(buf), "s%02d.%02d.%02d %02d:%02d:%02d %3.1f %s %s %d %d %d %d %d %d %d %" PRId64 " %" PRId64 " %02d:%02d:%02d %s %04X@%06X:%04X %s\n",
+				lt.tm_mday, lt.tm_mon + 1, lt.tm_year % 100,
+				lt.tm_hour, lt.tm_min, lt.tm_sec, cwps,
+				client->account->usr,
+				cs_inet_ntoa(client->ip),
+				client->port,
+				client->cwfound,
+				client->cwcache,
+				client->cwnot,
+				client->cwignored,
+				client->cwtout,
+				client->cwtun,
+				(int64_t)client->login,
+				(int64_t)client->last,
+				fullhours, mins, secs,
+				get_module(client)->desc,
+				client->last_caid,
+				client->last_provid,
+				client->last_srvid,
+				channame);
 
 		cs_write_log_int(buf);
 	}

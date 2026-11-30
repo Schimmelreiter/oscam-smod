@@ -65,6 +65,7 @@ void calculate_cak7_cmd(struct s_reader *reader, uint8_t *cmdin,uint8_t cmdlen,u
 {
 	uint32_t crc = ccitt32_crc(cmdin+4, cmdlen-4);
 	i2b_buf(4, crc, cmdin);
+	rdr_log_dump_dbg(reader, D_READER, cmdin, cmdlen, "preparing data for writing to cardreader");
 	AesCtx ctx;
 	AesCtxIni(&ctx, reader->cak7_aes_iv, &reader->cak7_aes_key[16], KEY128, CBC);
 	AesEncrypt(&ctx, cmdin, cmdout, cmdlen);
@@ -92,6 +93,7 @@ void do_cak7_cmd(struct s_reader *reader,unsigned char *cta_res, uint16_t *p_cta
 	data[5]=(reader->cak7_seq>>8)&0xFF;
 	data[6]=(reader->cak7_seq)&0xFF;
 	calculate_cak7_cmd(reader,data,inlen,&req[5]);
+	rdr_log_dump_dbg(reader, D_READER, req, sizeof(req), "write to cardreader");
 	if(!ICC_Async_CardWrite(reader, req, sizeof(req), cta_res, p_cta_lr))
 	{
 		if(reader->protocol_type == ATR_PROTOCOL_TYPE_T0)
@@ -100,6 +102,7 @@ void do_cak7_cmd(struct s_reader *reader,unsigned char *cta_res, uint16_t *p_cta
 			{
 				uint8_t resp[] = {0x00,0xC0,0x00,0x00,0x00};
 				memcpy(resp + 4,&cta_res[*p_cta_lr - 1],1);
+				rdr_log_dump_dbg(reader, D_READER, resp, sizeof(resp), "write to cardreader");
 				if(!ICC_Async_CardWrite(reader, resp, sizeof(resp), cta_res, p_cta_lr))
 				{
 					AesCtx ctx;
@@ -114,12 +117,14 @@ void do_cak7_cmd(struct s_reader *reader,unsigned char *cta_res, uint16_t *p_cta
 			else if(cta_res[*p_cta_lr - 2] == 0x6F && cta_res[*p_cta_lr - 1] == 0x01)
 			{
 				rdr_log(reader, "card answered 6F01 - trying one more time");
+				rdr_log_dump_dbg(reader, D_READER, req, sizeof(req), "write to cardreader");
 				if(!ICC_Async_CardWrite(reader, req, sizeof(req), cta_res, p_cta_lr))
 				{
 					if(cta_res[*p_cta_lr - 2]  == 0x61)
 					{
 						uint8_t resp[] = {0x00,0xC0,0x00,0x00,0x00};
 						memcpy(resp + 4,&cta_res[*p_cta_lr - 1],1);
+						rdr_log_dump_dbg(reader, D_READER, resp, sizeof(resp), "write to cardreader");
 						if(!ICC_Async_CardWrite(reader, resp, sizeof(resp), cta_res, p_cta_lr))
 						{
 							AesCtx ctx;
@@ -147,6 +152,7 @@ void do_cak7_cmd(struct s_reader *reader,unsigned char *cta_res, uint16_t *p_cta
 			if(cta_res[*p_cta_lr - 2] == 0x6F && cta_res[*p_cta_lr - 1] == 0x01)
 			{
 				rdr_log(reader, "card answered 6F01 - trying one more time");
+				rdr_log_dump_dbg(reader, D_READER, req, sizeof(req), "write to cardreader");
 				if(!ICC_Async_CardWrite(reader, req, sizeof(req), cta_res, p_cta_lr))
 				{
 					if(cta_res[*p_cta_lr - 2] == 0x6F && cta_res[*p_cta_lr - 1] == 0x01)
@@ -291,7 +297,11 @@ int32_t ICC_Async_Activate(struct s_reader *reader, ATR *atr, uint16_t deprecate
 	{
 		reader->crdr_flush = crdr_ops->flush; // Flush flag may be changed for each reader
 		call(crdr_ops->activate(reader, atr));
-		if(crdr_ops->skip_extra_atr_parsing)
+		if(crdr_ops->skip_extra_atr_parsing
+#ifdef READER_NAGRA_MERLIN
+			&& reader->cak7_mode == 0
+#endif
+		)
 		{
 			return OK;
 		}
@@ -337,8 +347,8 @@ int32_t ICC_Async_Activate(struct s_reader *reader, ATR *atr, uint16_t deprecate
 		return ERROR;
 	}
 
-	reader->cak7type = 0;
 #ifdef READER_NAGRA_MERLIN
+	reader->cak7type = 0;
 
 	ATR_GetRaw(atr, atrarr, &atr_size);
 
@@ -352,7 +362,7 @@ int32_t ICC_Async_Activate(struct s_reader *reader, ATR *atr, uint16_t deprecate
 		// Parse_ATR and InitCard need to be included in lock because they change parity of serial port
 		if(crdr_ops->lock)
 		{
-		crdr_ops->lock(reader);
+			crdr_ops->lock(reader);
 		}
 		int32_t ret1 = Parse_ATR(reader, atr, deprecated);
 		if(crdr_ops->unlock)
@@ -370,7 +380,14 @@ int32_t ICC_Async_Activate(struct s_reader *reader, ATR *atr, uint16_t deprecate
 	{
 		rdr_log(reader, "detected card in CAK7 mode");
 		calculate_cak7_vars(reader, atr);
-		reader->cak7type = 1;
+		if((atrarr[2] == 0x95) && (atrarr[3] == 0x00) && (atrarr[4] == 0xFF) && (atrarr[5] == 0x50) && (atrarr[6] == 0x80) && (atrarr[7] == 0x1C))
+		{
+			reader->cak7type = 3;
+		}
+		else
+		{
+			reader->cak7type = 1;
+		}
 	}
 	else if(((memcmp(atrarr + 7, "pp", 2) == 0 && ((atrarr[9]&0x0F) >= 10)) || (memcmp(atrarr + 11, "DNASP18", 7) == 0) || (memcmp(atrarr + 11, "DNASP19", 7) == 0) || (memcmp(atrarr + 11, "DNASP1A", 7) == 0)) && reader->cak7_mode)
 	{
@@ -401,10 +418,35 @@ int32_t ICC_Async_Activate(struct s_reader *reader, ATR *atr, uint16_t deprecate
 		changerom_handshake[21] = 0x10;
 
 		reader->cak7type = 1;
+		rdr_log_dump_dbg(reader, D_READER, changerom_handshake, sizeof(changerom_handshake), "write to cardreader");
 		if(!ICC_Async_CardWrite(reader, changerom_handshake, sizeof(changerom_handshake), cta_res, &cta_lr))
 		{
 			if(cta_res[cta_lr-2] == cta_res1_ok && cta_res[cta_lr-1] == cta_res2_ok)
 			{
+				if(reader->protocol_type == ATR_PROTOCOL_TYPE_T0)
+				{
+					uint8_t resp[] = {0x00,0xC0,0x00,0x00,0x00};
+					memcpy(resp + 4,&cta_res[cta_lr - 1],1);
+					rdr_log_dump_dbg(reader, D_READER, resp, sizeof(resp), "write to cardreader");
+					if(!ICC_Async_CardWrite(reader, resp, sizeof(resp), cta_res, &cta_lr))
+					{
+						AesCtx ctx;
+						AesCtxIni(&ctx, reader->cak7_aes_iv, &reader->cak7_aes_key[16], KEY128, CBC);
+						AesDecrypt(&ctx, cta_res, cta_res, cta_lr-2);
+						rdr_log_dump_dbg(reader, D_READER, cta_res, cta_lr, "Decrypted Answer:");
+					}
+					else
+					{
+						return ERROR;
+					}
+				}
+				else
+				{
+					AesCtx ctx;
+					AesCtxIni(&ctx, reader->cak7_aes_iv, &reader->cak7_aes_key[16], KEY128, CBC);
+					AesDecrypt(&ctx, cta_res, cta_res, cta_lr-2);
+					rdr_log_dump_dbg(reader, D_READER, cta_res, cta_lr, "Decrypted Answer:");
+				}
 				rdr_log(reader, "switch nagra layer OK");
 				memset(atr, 0, 1);
 				call(crdr_ops->activate(reader, atr)); //try to read the atr of this layer
@@ -490,7 +532,11 @@ int32_t ICC_Async_CardWrite(struct s_reader *reader, unsigned char *command, uin
 		case ATR_PROTOCOL_TYPE_T1:
 			ret = Protocol_T1_Command(reader, command, command_len, rsp, lr);
 			type = 1;
-			if(ret != OK && !crdr_ops->skip_t1_command_retries && reader->cak7type == 0)
+			if(ret != OK && !crdr_ops->skip_t1_command_retries
+#ifdef READER_NAGRA_MERLIN
+				&& reader->cak7type == 0
+#endif
+			)
 			{
 				//try to resync
 				rdr_log(reader, "Resync error: readtimeouts %d/%d (max/min) us, writetimeouts %d/%d (max/min) us", reader->maxreadtimeout, reader->minreadtimeout, reader->maxwritetimeout, reader->minwritetimeout);
@@ -526,7 +572,11 @@ int32_t ICC_Async_CardWrite(struct s_reader *reader, unsigned char *command, uin
 		}
 		try++;
 	}
-	while((try < 3) && (ret != OK) && (((type == 0 || type == 1) && reader->cak7type == 0) || type == 14)); // always do one retry when failing
+	while((try < 3) && (ret != OK) && (((type == 0 || type == 1)
+#ifdef READER_NAGRA_MERLIN
+		&& reader->cak7type == 0
+#endif
+	) || type == 14)); // always do one retry when failing
 	if(crdr_ops->unlock)
 	{
 		crdr_ops->unlock(reader);

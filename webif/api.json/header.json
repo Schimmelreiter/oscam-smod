@@ -1,7 +1,8 @@
 ##CALLBACK##{
 "oscam": {
-    "version": "##CS_VERSION## build r##CS_SVN_VERSION##",
-    "revision": "##CS_SVN_VERSION##",
+    "version": "##CS_VERSION##",
+    "revision": "",
+    "commit": "##CS_GIT_COMMIT##",
     "starttime": "##APISTARTTIME##",
     "apiruntime": "##APIRUNTIME##",
     "runtime": "##RUNTIME##",

@@ -58,13 +58,16 @@ CONFIGCWCYCLE                 config/cache_cwcycle.html                         
 CONFIGCAMD33                  config/camd33.html                                          MODULE_CAMD33
 CONFIGCAMD35                  config/camd35.html                                          MODULE_CAMD35
 CONFIGCAMD35TCP               config/camd35tcp.html                                       MODULE_CAMD35_TCP
-CONFIGCCCAM                   config/cccam.html                                           MODULE_CCCSHARE
+CONFIGCCCAM                   config/cccam.html                                           MODULE_CCCAM
 CONFIGCCCAMCTRL               config/cccam_control.html                                   MODULE_CCCSHARE
 CONFIGCONTENT                 config/config.html
 CONFIGDVBAPI                  config/dvbapi.html                                          HAVE_DVBAPI
+EXTENDEDCWAPI                 config/dvbapi_extended_cw_api.html                          WITH_EXTENDED_CW,WITH_EMU
+DEMUXERFIX                    config/dvbapi_demuxerfix.html                               MODULE_STREAMRELAY
 CCCAMRESHAREBIT               config/cccreshare.html                                      MODULE_GBOX
 CONFIGGBOX                    config/gbox.html                                            MODULE_GBOX
 CONFIGGLOBAL                  config/global.html
+CACHEEXAIOLOGGING             config/global_cacheex_aio_logging.html                      CS_CACHEEX_AIO
 ENABLELEDBIT                  config/global_enableledbit.html                             LEDSUPPORT
 LOCALCARDS                    config/global_localcards.html                               WITH_CARDREADER
 SUPPRESSCMD08                 config/global_suppresscmd08.html                            MODULE_CAMD35,MODULE_CAMD35_TCP
@@ -78,7 +81,7 @@ CONFIGMENUANTICASC            config/menu_anticasc.html                         
 CONFIGMENUCAMD33              config/menu_camd33.html                                     MODULE_CAMD33
 CONFIGMENUCAMD35              config/menu_camd35.html                                     MODULE_CAMD35
 CONFIGMENUCAMD35TCP           config/menu_camd35tcp.html                                  MODULE_CAMD35_TCP
-CONFIGMENUCCCAM               config/menu_cccam.html                                      MODULE_CCCSHARE
+CONFIGMENUCCCAM               config/menu_cccam.html                                      MODULE_CCCAM
 CMCAPTIONCWC                  config/menu_cmcaptioncwc.html                               CW_CYCLE_CHECK
 CONFIGMENUDVBAPI              config/menu_dvbapi.html                                     HAVE_DVBAPI
 CONFIGMENUGBOX                config/menu_gbox.html                                       MODULE_GBOX
@@ -88,13 +91,14 @@ CONFIGMENUMONITOR             config/menu_monitor.html                          
 CONFIGMENUNEWCAMD             config/menu_newcamd.html                                    MODULE_NEWCAMD
 CONFIGMENURADEGAST            config/menu_radegast.html                                   MODULE_RADEGAST
 CONFIGMENUSCAM                config/menu_scam.html                                       MODULE_SCAM
-CONFIGMENUSTREAMRELAY         config/menu_streamrelay.html                                WITH_EMU
+CONFIGMENUSTREAMRELAY         config/menu_streamrelay.html                                MODULE_STREAMRELAY
+STREAMEMUSETTINGS             config/streamrelay_emusettings.html                         WITH_EMU
 CONFIGMENUSERIAL              config/menu_serial.html                                     MODULE_SERIAL
 CONFIGMONITOR                 config/monitor.html                                         MODULE_MONITOR
 CONFIGNEWCAMD                 config/newcamd.html                                         MODULE_NEWCAMD
 CONFIGRADEGAST                config/radegast.html                                        MODULE_RADEGAST
 CONFIGSCAM                    config/scam.html                                            MODULE_SCAM
-CONFIGSTREAMRELAY             config/streamrelay.html                                     WITH_EMU
+CONFIGSTREAMRELAY             config/streamrelay.html                                     MODULE_STREAMRELAY
 CONFIGSERIAL                  config/serial.html                                          MODULE_SERIAL
 CONFIGSERIALDEVICEBIT         config/serial_devices.html                                  MODULE_SERIAL
 CONFIGWEBIF                   config/webif.html
@@ -192,6 +196,7 @@ LOGSIZEMENU                   logpage/logpage_sizemenu.html                     
 
 READERCONFIG                  readerconfig/readerconfig.html
 READERCONFIGAIO               readerconfig/readerconfigaio.html                           CS_CACHEEX_AIO
+READERCONFIGIPV6BIT           readerconfig/readerconfig_ipv6bit.html                      IPV6SUPPORT
 READEREDITCACHEEXBIT          readerconfig/readerconfig_cacheexbit.html                   CS_CACHEEX
 READEREDITCACHEEXAIOBIT       readerconfig/readerconfig_cacheexaiobit.html                CS_CACHEEX_AIO
 READERCONFIGCAMD35BIT         readerconfig/readerconfig_camd35bit.html                    MODULE_CAMD35
@@ -260,6 +265,8 @@ SAVETEMPLATES                 savetemplates/savetemplates.html
 
 SCANUSB                       scanusb/scanusb.html
 SCANUSBBIT                    scanusb/scanusb_usbbit.html
+SCANUDEVBIT                   scanusb/scanusb_udevbit.html
+SCANPCSCBIT                   scanusb/scanusb_pcscbit.html                                CARDREADER_PCSC
 
 SCRIPT                        script/script.html
 
@@ -306,10 +313,6 @@ SUSERICON                     status/status_usericon.html
 USERINFOBIT                   status/status_userinfo.html
 READERINFOBIT                 status/status_readerinfo.html
 
-TOUCH_CSS                     touch/css.css                                               TOUCH
-TOUCH_JSCRIPT                 touch/jscript.js                                            TOUCH
-TOUCH_STATUS                  touch/status.html                                           TOUCH
-
 USEREDIT                      user_edit/user_edit.html
 USEREDITAIO                   user_edit/user_editaio.html                                 CS_CACHEEX_AIO
 USEREDITANTICASC              user_edit/user_edit_anticasc.html                           CS_ANTICASC
@@ -336,3 +339,8 @@ CLIENTCOUNTNOTIFIERBIT        userconfig/userconfig_notify.html
 USERICON                      userconfig/userconfig_usericon.html
 USERLABEL                     userconfig/userconfig_userlabel.html
 USERNOICON                    userconfig/userconfig_usernoicon.html
+
+WIKIJSON                      wiki/wiki.json                                              WEBIF_WIKI
+WIKIERROR                     wiki/wikierror.json                                         WEBIF_WIKI
+WIKINOTFOUND                  wiki/wikinotfound.json                                      WEBIF_WIKI
+WIKISTATUSJSON                wiki/wikistatus.json                                        WEBIF_WIKI

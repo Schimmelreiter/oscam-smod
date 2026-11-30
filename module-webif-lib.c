@@ -420,8 +420,6 @@ void send_file(FILE *f, char *filename, char *subdir, time_t modifiedheader, uin
 	char *CSS = NULL;
 	char *JSCRIPT = NULL;
 	char *JQUERY = NULL;
-	char *TOUCH_CSS = NULL;
-	char *TOUCH_JSCRIPT = NULL;
 
 	if(!strcmp(filename, "CSS"))
 	{
@@ -468,7 +466,7 @@ void send_file(FILE *f, char *filename, char *subdir, time_t modifiedheader, uin
 		if(filen == 1 && cfg.http_prepend_embedded_css)    // Prepend Embedded CSS
 		{
 			CSS = tpl_getUnparsedTpl("CSS", 1, "");
-			snprintf(separator, sizeof(separator), "\n/* Beginn embedded CSS File: %s */\n", cfg.http_css);
+			snprintf(separator, sizeof(separator), "\n/* Begin embedded CSS File: %s */\n", cfg.http_css);
 		}
 
 		// We need at least size 1 or keepalive gets problems on some browsers...
@@ -512,24 +510,9 @@ void send_file(FILE *f, char *filename, char *subdir, time_t modifiedheader, uin
 		CSS = tpl_getUnparsedTpl("CSS", 1, "");
 		JSCRIPT = tpl_getUnparsedTpl("JSCRIPT", 1, "");
 		JQUERY = tpl_getUnparsedTpl("JQUERY", 1, "");
-#ifdef TOUCH
-		TOUCH_CSS = tpl_getUnparsedTpl("TOUCH_CSS", 1, "");
-		TOUCH_JSCRIPT = tpl_getUnparsedTpl("TOUCH_JSCRIPT", 1, "");
-
-		if(!subdir || strcmp(subdir, TOUCH_SUBDIR)) {
-			if( filen == 1 && cs_strlen(CSS)){ result = CSS; }
-			else if ( filen == 2 && cs_strlen(JSCRIPT)){ result = JSCRIPT; }
-			else if ( filen == 3 && cs_strlen(JQUERY)){ result = JQUERY; }
-		} else {
-			if( filen == 1 && cs_strlen(TOUCH_CSS)){ result = TOUCH_CSS; }
-			else if ( filen == 2 && cs_strlen(TOUCH_JSCRIPT)){ result = TOUCH_JSCRIPT; }
-			else if ( filen == 3 && cs_strlen(JQUERY)){ result = JQUERY; }
-		}
-#else
 		if(filen == 1 && cs_strlen(CSS) > 0){ result = CSS;}
 		else if(filen == 2 && cs_strlen(JSCRIPT) > 0){result = JSCRIPT;}
 		else if(filen == 3 && cs_strlen(JQUERY) > 0){result = JQUERY;}
-#endif
 		moddate = first_client->login;
 	}
 
@@ -548,8 +531,6 @@ void send_file(FILE *f, char *filename, char *subdir, time_t modifiedheader, uin
 	NULLFREE(CSS);
 	NULLFREE(JSCRIPT);
 	NULLFREE(JQUERY);
-	NULLFREE(TOUCH_CSS);
-	NULLFREE(TOUCH_JSCRIPT);
 }
 
 /* Parse url parameters and save them to params array. The pch pointer is increased to the position where parsing stopped. */
@@ -705,20 +686,21 @@ int8_t get_stats_linux(const pid_t pid, struct pstat* result)
 				break;
 			}
 		}
+		fclose(fd);
 	}
-	fclose(fd);
 
 	// read processes from /proc
 	uint info_procs = 0;
-	DIR *hdir;
-	if((hdir = opendir("/proc")) != NULL){
-		struct dirent entry;
-		struct dirent *dirresult;
-		while(cs_readdir_r(hdir, &entry, &dirresult) == 0 && dirresult != NULL)
+	struct dirent **entries = NULL;
+	int n = scandir("/proc", &entries, NULL, NULL);
+	if(n >= 0)
+	{
+		while(n--)
 		{
-			if (entry.d_name[0] > '0' && entry.d_name[0] <= '9') { info_procs++; }
+			if (entries[n]->d_name[0] > '0' && entries[n]->d_name[0] <= '9') { info_procs++; }
+			free(entries[n]);
 		}
-		closedir(hdir);
+		free(entries);
 	}
 
 	// read cpu/meminfo from sysinfo()
@@ -856,6 +838,216 @@ void SSL_dyn_destroy_function(struct CRYPTO_dynlock_value *l, const char *file, 
 	if(file || line) { return; }
 }
 
+#if defined(OPENSSL_NO_EC)
+#pragma message "WARNING: OpenSSL was built without support for elliptic curve cryptography (no-ec). Webserver certificate generation at runtime will not work!"
+static bool create_certificate(const char *path)
+{
+	cs_log("generating webserver ssl certificate file %s (%s)", path, "SKIPPED");
+	return false;
+}
+#else
+/* add X.509 V3 extensions */
+static bool add_ext(X509 *cert, int nid, char *value)
+{
+	X509_EXTENSION *ex;
+	X509V3_CTX ctx;
+
+	X509V3_set_ctx_nodb(&ctx);
+	X509V3_set_ctx(&ctx, cert, cert, NULL, NULL, 0);
+	ex = X509V3_EXT_conf_nid(NULL, &ctx, nid, value);
+	if (!ex)
+		return false;
+
+	X509_add_ext(cert, ex, -1);
+	X509_EXTENSION_free(ex);
+	return true;
+}
+
+/* Create a self-signed certificate for basic https webif usage */
+static bool create_certificate(const char *path)
+{
+	X509 *pcert = NULL;
+	X509_NAME * subject_name;
+	X509_NAME * issuer_name;
+	EVP_PKEY *pkey = NULL;
+#if OPENSSL_VERSION_NUMBER < 0x10100000L
+	RSA * rsa_key = NULL;
+#elif OPENSSL_VERSION_NUMBER < 0x30000000L
+	EC_KEY *ec_key = NULL;
+#endif
+	ASN1_INTEGER *asn1_serial_number;
+	BIGNUM *serial_number = NULL;
+	char san[256];
+	struct utsname buffer;
+	bool ret = false;
+
+	const char *cn = !uname(&buffer) ? buffer.nodename : "localhost";
+	size_t cn_len = MIN(strlen(cn), 63);
+
+	cs_log("generating webserver ssl certificate file %s (%s)", path,
+#if OPENSSL_VERSION_NUMBER < 0x10100000L
+	"RSA"
+#else
+	"ECDSA"
+#endif
+	);
+	if ((pkey = EVP_PKEY_new()))
+	{
+#if OPENSSL_VERSION_NUMBER < 0x10100000L
+		if (!(rsa_key = RSA_generate_key(4096, RSA_F4, NULL, NULL)))
+		{
+			goto err;
+		}
+		if (!EVP_PKEY_assign_RSA(pkey, rsa_key))
+		{
+			goto err;
+		}
+		rsa_key = NULL;
+#elif OPENSSL_VERSION_NUMBER < 0x30000000L
+		if (!(ec_key = EC_KEY_new_by_curve_name(NID_X9_62_prime256v1))) //prime256v1
+		{
+			goto err;
+		}
+		if (!EC_KEY_generate_key(ec_key))
+		{
+			goto err;
+		}
+		if (!EVP_PKEY_assign_EC_KEY(pkey, ec_key))
+		{
+			goto err;
+		}
+		ec_key = NULL;
+#else
+		pkey = EVP_EC_gen(SN_X9_62_prime256v1); //prime256v1
+#endif
+		if ((pcert = X509_new()))
+		{
+			X509_set_pubkey(pcert, pkey);
+			// serialNumber
+			if (!X509_set_version(pcert, 2L))
+			{
+				goto err;
+			}
+
+			// serialNumber
+			if ((serial_number = BN_new()))
+			{
+#if OPENSSL_VERSION_NUMBER < 0x10100000L
+				if (!BN_pseudo_rand(serial_number, 64, 0, 0))
+				{
+					goto err;
+				}
+#else
+				if (!BN_rand(serial_number, 64, 0, 0))
+				{
+					goto err;
+				}
+#endif
+				asn1_serial_number = X509_get_serialNumber(pcert);
+				if (!asn1_serial_number)
+				{
+					goto err;
+				}
+				if (!BN_to_ASN1_INTEGER(serial_number, asn1_serial_number))
+				{
+					goto err;
+				}
+
+				// subject + issuer
+				if ((subject_name = X509_NAME_new()) && (issuer_name = X509_NAME_new()))
+				{
+					if (!X509_NAME_add_entry_by_NID(subject_name, NID_commonName, MBSTRING_UTF8, (unsigned char *) cn, cn_len, -1, 0))
+					{
+						goto err;
+					}
+					if (!X509_set_subject_name(pcert, subject_name))
+					{
+						goto err;
+					}
+
+					if (!X509_NAME_add_entry_by_NID(issuer_name, NID_commonName, MBSTRING_UTF8, (unsigned char *) cn, cn_len, -1, 0))
+					{
+						goto err;
+					}
+					if (!X509_set_issuer_name(pcert, issuer_name))
+					{
+						goto err;
+					}
+
+					// expiration
+					X509_gmtime_adj(X509_getm_notBefore(pcert), 0);
+					X509_gmtime_adj(X509_getm_notAfter(pcert), CERT_EXPIRY_TIME);
+
+					// X.509 V3 extensions
+					add_ext(pcert, NID_basic_constraints, "CA:FALSE" );
+					add_ext(pcert, NID_key_usage, "nonRepudiation, digitalSignature, keyEncipherment" );
+					add_ext(pcert, NID_ext_key_usage, "clientAuth, serverAuth" );
+					snprintf(san, sizeof(san), "DNS:%s, DNS:%s.local, IP:127.0.0.1, IP:::1", cn, cn);
+					add_ext(pcert, NID_subject_alt_name, san);
+
+					// sign certificate with private key
+					X509_sign(pcert, pkey, EVP_sha256());
+
+					// write private key and certificate to file
+					FILE * pemfile;
+					if ((pemfile = fopen(path, "w")))
+					{
+						PEM_write_PrivateKey(pemfile, pkey, NULL, NULL, 0, NULL, NULL);
+						PEM_write_X509(pemfile, pcert);
+						fclose(pemfile);
+						ret = true;
+					}
+					else
+					{
+						cs_log("can't write to file %s", path);
+						goto err;
+					}
+				}
+				else
+				{
+					cs_log("Error: X509_NAME_new() failed");
+				}
+			}
+			else
+			{
+				cs_log("Error: BN_new() failed");
+			}
+		}
+		else
+		{
+			cs_log("Error: X509_new() failed");
+		}
+	}
+	else
+	{
+		cs_log("Error: EVP_PKEY_new() failed");
+	}
+
+err:
+	ERR_print_errors_fp(stderr);
+	if (pkey)
+	{
+		EVP_PKEY_free(pkey);
+	}
+#if OPENSSL_VERSION_NUMBER >= 0x10100000L && OPENSSL_VERSION_NUMBER < 0x30000000L
+	if (ec_key)
+	{
+		EC_KEY_free(ec_key);
+	}
+#endif
+	if (pcert)
+	{
+		X509_free(pcert);
+	}
+	if (serial_number)
+	{
+		BN_free(serial_number);
+	}
+
+	return ret;
+}
+#endif
+
 /* Init necessary structures for SSL in WebIf*/
 SSL_CTX *SSL_Webif_Init(void)
 {
@@ -882,7 +1074,7 @@ SSL_CTX *SSL_Webif_Init(void)
 	ctx = SSL_CTX_new(SSLv23_server_method());
 
 #if defined(SSL_CTX_set_ecdh_auto)
-		SSL_CTX_set_ecdh_auto(ctx, 1);
+		(void) SSL_CTX_set_ecdh_auto(ctx, 1);
 #elif defined(EC_PKEY_NO_PARAMETERS) && defined(NID_X9_62_prime256v1)
 		EC_KEY *ecdh = EC_KEY_new_by_curve_name(NID_X9_62_prime256v1);
 		if(ecdh)
@@ -894,14 +1086,16 @@ SSL_CTX *SSL_Webif_Init(void)
 
 	if(cfg.https_force_secure_mode)
 	{
-#ifdef SSL_CTX_clear_options
+#if OPENSSL_VERSION_NUMBER >= 0x10100000L || defined SSL_CTX_clear_options // makro removed in OpenSSL 1.1.0+
 		SSL_CTX_clear_options(ctx, SSL_OP_ALL); //we CLEAR all bug workarounds! This is for security reason
 #else
 		cs_log("WARNING: You enabled to force secure HTTPS but your system does not support to clear the ssl workarounds! SSL security will be reduced!");
 #endif
 	}
 
-#ifdef SSL_OP_NO_TLSv1_1
+#if OPENSSL_VERSION_NUMBER >= 0x10100000L
+	SSL_CTX_set_min_proto_version(ctx, SSL3_VERSION);
+#elif defined SSL_OP_NO_TLSv1_1
 	SSL_CTX_set_options(ctx, SSL_OP_NO_SSLv2 | SSL_OP_NO_SSLv3 | SSL_OP_NO_TLSv1);
 #else
 	SSL_CTX_set_options(ctx, SSL_OP_NO_SSLv2 | SSL_OP_NO_SSLv3);
@@ -913,6 +1107,14 @@ SSL_CTX *SSL_Webif_Init(void)
 		{ get_config_filename(path, sizeof(path), cs_cert); }
 	else
 		{ cs_strncpy(path, cfg.http_cert, sizeof(path)); }
+
+	if(!file_exists(path) && cfg.https_auto_create_cert) //generate a ready-to-use SSL certificate if no certificate file is available
+	{
+		if(!create_certificate(path))
+		{
+			goto out_err;
+		}
+	}
 
 	if(!ctx)
 		goto out_err;
@@ -929,7 +1131,7 @@ SSL_CTX *SSL_Webif_Init(void)
 		goto out_err;
 	}
 
-	cs_log("load ssl certificate file %s", path);
+	cs_log("loading ssl certificate file %s", path);
 	return ctx;
 
 out_err:

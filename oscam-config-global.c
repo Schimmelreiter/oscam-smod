@@ -17,6 +17,8 @@
 
 #define DEFAULT_HTTP_PORT 8888
 #define DEFAULT_HTTP_ALLOW "127.0.0.1,0.0.0.0-255.255.255.255,::1,fe80::-fe80::ffff:ffff:ffff:ffff,fd00::-fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff,2000::-3fff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
+#define DEFAULT_HTTP_MAX_REQUEST_SIZE 102400
+#define MIN_HTTP_MAX_REQUEST_SIZE 1024
 
 static void disablelog_fn(const char *token, char *value, void *UNUSED(setting), FILE *f)
 {
@@ -45,6 +47,31 @@ static void loghistorylines_fn(const char *token, char *value, void *UNUSED(sett
 	}
 	if(cfg.loghistorylines != 256 || cfg.http_full_cfg)
 		{ fprintf_conf(f, token, "%u\n", cfg.loghistorylines); }
+}
+#endif
+
+#ifdef WEBIF
+static void httpmaxrequestsize_fn(const char *token, char *value, void *setting, FILE *f)
+{
+	int32_t *max_request_size = setting;
+	if(value)
+	{
+		int32_t newsize = strToIntVal(value, DEFAULT_HTTP_MAX_REQUEST_SIZE);
+		if(newsize <= 0)
+		{
+			fprintf(stderr, "WARNING: httpmaxrequestsize is invalid, adjusted to %d\n", DEFAULT_HTTP_MAX_REQUEST_SIZE);
+			newsize = DEFAULT_HTTP_MAX_REQUEST_SIZE;
+		}
+		else if(newsize < MIN_HTTP_MAX_REQUEST_SIZE)
+		{
+			fprintf(stderr, "WARNING: httpmaxrequestsize is too small, adjusted to %d\n", MIN_HTTP_MAX_REQUEST_SIZE);
+			newsize = MIN_HTTP_MAX_REQUEST_SIZE;
+		}
+		*max_request_size = newsize;
+		return;
+	}
+	if(*max_request_size != DEFAULT_HTTP_MAX_REQUEST_SIZE || cfg.http_full_cfg)
+		{ fprintf_conf(f, token, "%d\n", *max_request_size); }
 }
 #endif
 
@@ -389,7 +416,6 @@ static const struct config_list global_opts[] =
 #endif
 	DEF_OPT_FUNC("double_check_caid"               , OFS(double_check_caid)             , chk_ftab_fn),
 	DEF_OPT_STR("ecmfmt"                           , OFS(ecmfmt)                        , NULL),
-	DEF_OPT_INT32("resolvegethostbyname"           , OFS(resolve_gethostbyname)         , 0),
 	DEF_OPT_INT32("failbantime"                    , OFS(failbantime)                   , 0),
 	DEF_OPT_INT32("failbancount"                   , OFS(failbancount)                  , 0),
 	DEF_OPT_INT8("suppresscmd08"                   , OFS(c35_suppresscmd08)             , 0),
@@ -397,6 +423,9 @@ static const struct config_list global_opts[] =
 	DEF_OPT_INT8("double_check"                    , OFS(double_check)                  , 0),
 	DEF_OPT_INT8("disablecrccws"                   , OFS(disablecrccws)                 , 0),
 	DEF_OPT_FUNC("disablecrccws_only_for"          , OFS(disablecrccws_only_for)        , chk_ftab_fn),
+#ifdef CS_CACHEEX_AIO
+	DEF_OPT_INT8("cacheex_srcname_webif"           , OFS(cacheex_srcname_webif)         , 0),
+#endif
 	DEF_LAST_OPT
 };
 
@@ -561,6 +590,7 @@ static const struct config_list webif_opts[] =
 	DEF_OPT_STR("httplocale"                , OFS(http_locale)              , NULL),
 	DEF_OPT_INT8("http_prepend_embedded_css", OFS(http_prepend_embedded_css), 0),
 	DEF_OPT_INT32("httprefresh"             , OFS(http_refresh)             , 0),
+	DEF_OPT_FUNC("httpmaxrequestsize"       , OFS(http_max_request_size)    , httpmaxrequestsize_fn),
 	DEF_OPT_INT32("httppollrefresh"         , OFS(poll_refresh)             , 60),
 	DEF_OPT_INT8("httphideidleclients"      , OFS(http_hide_idle_clients)   , 1),
 	DEF_OPT_STR("httphidetype"              , OFS(http_hide_type)           , "sh"),
@@ -578,6 +608,7 @@ static const struct config_list webif_opts[] =
 	DEF_OPT_INT8("httpoverwritebakfile"     , OFS(http_overwrite_bak_file)  , 0),
 	DEF_OPT_STR("httpcert"                  , OFS(http_cert)                , NULL),
 	DEF_OPT_INT8("https_force_secure_mode"  , OFS(https_force_secure_mode)  , 1),
+	DEF_OPT_INT8("https_auto_create_cert"   , OFS(https_auto_create_cert)   , 1),
 	DEF_OPT_FUNC("httpdyndns"               , OFS(http_dyndns)              , http_dyndns_fn),
 	DEF_OPT_INT32("aulow"                   , OFS(aulow)                    , 30),
 	DEF_OPT_INT32("hideclient_to"           , OFS(hideclient_to)            , 25),
@@ -591,7 +622,7 @@ static const struct config_list webif_opts[] =
 	DEF_OPT_INT8("http_status_log"          , OFS(http_status_log)          , 1),
 #endif
 #ifndef WEBIF_JQUERY
-	DEF_OPT_STR("http_extern_jquery"        , OFS(http_extern_jquery)       , "//code.jquery.com/jquery-1.12.4.min.js"),
+	DEF_OPT_STR("http_extern_jquery"        , OFS(http_extern_jquery)       , "//code.jquery.com/jquery-3.7.1.min.js"),
 #endif
 	DEF_LAST_OPT
 };
@@ -640,16 +671,23 @@ void cache_fixups_fn(void *UNUSED(var))
 
 static bool cache_should_save_fn(void *UNUSED(var))
 {
-	return cfg.delay > 0 || cfg.max_cache_time != 15
+	return cfg.delay > CS_DELAY || cfg.max_cache_time != DEFAULT_MAX_CACHE_TIME
 #ifdef CS_CACHEEX
 #ifdef CS_CACHEEX_AIO
-			|| cfg.cacheex_lg_only_tab.nfilts || cfg.cacheex_lg_only_in_tab.nfilts || cfg.cacheex_lg_only_remote_settings || cfg.cacheex_lg_only_in_aio_only || cfg.cacheex_push_lg_groups || cfg.cacheex_filter_caidtab_aio.cevnum || cfg.cacheex_filter_caidtab.cevnum || cfg.cacheex_localgenerated_only_caidtab.ctnum || cfg.cacheex_localgenerated_only_in_caidtab.ctnum || cfg.cacheex_localgenerated_only_in || cfg.cacheex_localgenerated_only || cfg.cacheex_dropdiffs || cfg.cw_cache_settings.cwchecknum || cfg.cw_cache_size > 0 || cfg.cw_cache_memory > 0 || cfg.cacheex_wait_timetab.cevnum || cfg.cacheex_enable_stats > 0 || cfg.csp_port || cfg.csp.filter_caidtab.cevnum || cfg.csp.allow_request == 0 || cfg.csp.allow_reforward > 0
-#else
-			|| cfg.cacheex_wait_timetab.cevnum || cfg.cacheex_enable_stats > 0 || cfg.csp_port || cfg.csp.filter_caidtab.cevnum || cfg.csp.allow_request == 0 || cfg.csp.allow_reforward > 0
+			|| cfg.cw_cache_size > 0 || cfg.cw_cache_memory > 0 || cfg.cw_cache_settings.cwchecknum || cfg.ecm_cache_size > 0
+			|| cfg.ecm_cache_memory > 0 || cfg.ecm_cache_droptime > 0 || cfg.cacheex_dropdiffs > 0 || cfg.cacheex_push_lg_groups
+			|| cfg.cacheex_lg_only_remote_settings != 1 || cfg.cacheex_localgenerated_only > 0 || cfg.cacheex_localgenerated_only_caidtab.ctnum
+			|| cfg.cacheex_lg_only_tab.nfilts || cfg.cacheex_lg_only_in_aio_only > 0 || cfg.cacheex_localgenerated_only_in > 0
+			|| cfg.cacheex_localgenerated_only_in_caidtab.ctnum || cfg.cacheex_lg_only_in_tab.nfilts || cfg.cacheex_filter_caidtab.cevnum
+			|| cfg.cacheex_filter_caidtab_aio.cevnum || cfg.cacheex_nopushafter_tab.cvnum || cfg.waittime_block_start > 0 || cfg.waittime_block_time > 0
 #endif
+			|| cfg.max_hitcache_time != DEFAULT_MAX_HITCACHE_TIME || cfg.cacheex_wait_timetab.cevnum || cfg.cacheex_mode1_delay_tab.cvnum
+			|| cfg.cacheex_enable_stats > 0 || cfg.csp_port > 0 || IP_ISSET(cfg.csp_srvip) || cfg.csp.filter_caidtab.cevnum || cfg.csp.allow_request != 1
+			|| cfg.csp.allow_reforward > 0 || cfg.cacheex_cwcheck_tab.cwchecknum || cfg.wait_until_ctimeout > 0 || cfg.csp.block_fakecws > 0
 #endif
 #ifdef CW_CYCLE_CHECK
-			|| cfg.cwcycle_check_enable || cfg.cwcycle_check_caidtab.ctnum || cfg.maxcyclelist != 500 || cfg.keepcycletime || cfg.onbadcycle || cfg.cwcycle_dropold || cfg.cwcycle_sensitive || cfg.cwcycle_allowbadfromffb || cfg.cwcycle_usecwcfromce
+			|| cfg.cwcycle_check_enable || cfg.cwcycle_check_caidtab.ctnum || cfg.maxcyclelist != 500 || cfg.keepcycletime != 15 || cfg.onbadcycle != 1
+			|| cfg.cwcycle_dropold != 1 || cfg.cwcycle_sensitive != 4 || cfg.cwcycle_allowbadfromffb > 0 || cfg.cwcycle_usecwcfromce > 0
 #endif
 			;
 }
@@ -658,59 +696,59 @@ static const struct config_list cache_opts[] =
 {
 	DEF_OPT_SAVE_FUNC(cache_should_save_fn),
 	DEF_OPT_FIXUP_FUNC(cache_fixups_fn),
-	DEF_OPT_UINT32("delay"                , OFS(delay)                  , CS_DELAY),
-	DEF_OPT_INT32("max_time"              , OFS(max_cache_time)         , DEFAULT_MAX_CACHE_TIME),
+	DEF_OPT_UINT32("delay"                            , OFS(delay)                                 , CS_DELAY),
+	DEF_OPT_INT32("max_time"                          , OFS(max_cache_time)                        , DEFAULT_MAX_CACHE_TIME),
 #ifdef CS_CACHEEX
 #ifdef CS_CACHEEX_AIO
-	DEF_OPT_UINT32("cw_cache_size"        , OFS(cw_cache_size)          , 0),
-	DEF_OPT_UINT32("cw_cache_memory"      , OFS(cw_cache_memory)        , 0),
-	DEF_OPT_FUNC("cw_cache_settings"      , OFS(cw_cache_settings)    	, cacheex_cwcheck_tab_fn),
-	DEF_OPT_UINT32("ecm_cache_size"       , OFS(ecm_cache_size)         , 0),
-	DEF_OPT_UINT32("ecm_cache_memory"     , OFS(ecm_cache_memory)       , 0),
-	DEF_OPT_INT32("ecm_cache_droptime"    , OFS(ecm_cache_droptime)     , 0),
+	DEF_OPT_UINT32("cw_cache_size"                    , OFS(cw_cache_size)                         , 0),
+	DEF_OPT_UINT32("cw_cache_memory"                  , OFS(cw_cache_memory)                       , 0),
+	DEF_OPT_FUNC("cw_cache_settings"                  , OFS(cw_cache_settings)                     , cacheex_cwcheck_tab_fn),
+	DEF_OPT_UINT32("ecm_cache_size"                   , OFS(ecm_cache_size)                        , 0),
+	DEF_OPT_UINT32("ecm_cache_memory"                 , OFS(ecm_cache_memory)                      , 0),
+	DEF_OPT_INT32("ecm_cache_droptime"                , OFS(ecm_cache_droptime)                    , 0),
 #endif
-	DEF_OPT_INT32("max_hit_time"          , OFS(max_hitcache_time)      , DEFAULT_MAX_HITCACHE_TIME),
-	DEF_OPT_FUNC("wait_time"              , OFS(cacheex_wait_timetab)   , cacheex_valuetab_fn),
-	DEF_OPT_FUNC("cacheex_mode1_delay"    , OFS(cacheex_mode1_delay_tab), caidvaluetab_fn),
-	DEF_OPT_UINT8("cacheexenablestats"    , OFS(cacheex_enable_stats)   , 0),
+	DEF_OPT_INT32("max_hit_time"                      , OFS(max_hitcache_time)                     , DEFAULT_MAX_HITCACHE_TIME),
+	DEF_OPT_FUNC("wait_time"                          , OFS(cacheex_wait_timetab)                  , cacheex_valuetab_fn),
+	DEF_OPT_FUNC("cacheex_mode1_delay"                , OFS(cacheex_mode1_delay_tab)               , caidvaluetab_fn),
+	DEF_OPT_UINT8("cacheexenablestats"                , OFS(cacheex_enable_stats)                  , 0),
 #ifdef CS_CACHEEX_AIO
-	DEF_OPT_UINT8("cacheex_dropdiffs"     , OFS(cacheex_dropdiffs)      , 0),
-	DEF_OPT_FUNC("cacheex_push_lg_groups" , OFS(cacheex_push_lg_groups)	, group_fn),
-	DEF_OPT_UINT8("cacheex_lg_only_remote_settings", OFS(cacheex_lg_only_remote_settings), 1),
-	DEF_OPT_UINT8("cacheex_localgenerated_only", OFS(cacheex_localgenerated_only), 0),
-	DEF_OPT_FUNC("cacheex_localgenerated_only_caid", OFS(cacheex_localgenerated_only_caidtab), check_caidtab_fn),
-	DEF_OPT_FUNC_X("cacheex_lg_only_tab"   , OFS(cacheex_lg_only_tab)   , ftab_fn, FTAB_ACCOUNT),
-	DEF_OPT_UINT8("cacheex_lg_only_in_aio_only", OFS(cacheex_lg_only_in_aio_only), 0),
-	DEF_OPT_UINT8("cacheex_localgenerated_only_in", OFS(cacheex_localgenerated_only_in), 0),
+	DEF_OPT_UINT8("cacheex_dropdiffs"                 , OFS(cacheex_dropdiffs)                     , 0),
+	DEF_OPT_FUNC("cacheex_push_lg_groups"             , OFS(cacheex_push_lg_groups)                , group_fn),
+	DEF_OPT_UINT8("cacheex_lg_only_remote_settings"   , OFS(cacheex_lg_only_remote_settings)       , 1),
+	DEF_OPT_UINT8("cacheex_localgenerated_only"       , OFS(cacheex_localgenerated_only)           , 0),
+	DEF_OPT_FUNC("cacheex_localgenerated_only_caid"   , OFS(cacheex_localgenerated_only_caidtab)   , check_caidtab_fn),
+	DEF_OPT_FUNC_X("cacheex_lg_only_tab"              , OFS(cacheex_lg_only_tab)                   , ftab_fn, FTAB_ACCOUNT),
+	DEF_OPT_UINT8("cacheex_lg_only_in_aio_only"       , OFS(cacheex_lg_only_in_aio_only)           , 0),
+	DEF_OPT_UINT8("cacheex_localgenerated_only_in"    , OFS(cacheex_localgenerated_only_in)        , 0),
 	DEF_OPT_FUNC("cacheex_localgenerated_only_in_caid", OFS(cacheex_localgenerated_only_in_caidtab), check_caidtab_fn),
-	DEF_OPT_FUNC_X("cacheex_lg_only_in_tab", OFS(cacheex_lg_only_in_tab), ftab_fn, FTAB_ACCOUNT),
-	DEF_OPT_FUNC("cacheex_ecm_filter"     , OFS(cacheex_filter_caidtab) , cacheex_hitvaluetab_fn),
-	DEF_OPT_FUNC("cacheex_ecm_filter_aio" , OFS(cacheex_filter_caidtab_aio) , cacheex_hitvaluetab_fn),
+	DEF_OPT_FUNC_X("cacheex_lg_only_in_tab"           , OFS(cacheex_lg_only_in_tab)                , ftab_fn, FTAB_ACCOUNT),
+	DEF_OPT_FUNC("cacheex_ecm_filter"                 , OFS(cacheex_filter_caidtab)                , cacheex_hitvaluetab_fn),
+	DEF_OPT_FUNC("cacheex_ecm_filter_aio"             , OFS(cacheex_filter_caidtab_aio)            , cacheex_hitvaluetab_fn),
 #endif
-	DEF_OPT_INT32("csp_port"              , OFS(csp_port)               , 0),
-	DEF_OPT_FUNC("csp_serverip"           , OFS(csp_srvip)              , serverip_fn),
-	DEF_OPT_FUNC("csp_ecm_filter"         , OFS(csp.filter_caidtab)     , cacheex_hitvaluetab_fn),
-	DEF_OPT_UINT8("csp_allow_request"     , OFS(csp.allow_request)      , 1),
-	DEF_OPT_UINT8("csp_allow_reforward"   , OFS(csp.allow_reforward)    , 0),
-	DEF_OPT_FUNC("cacheex_cw_check"       , OFS(cacheex_cwcheck_tab)    , cacheex_cwcheck_tab_fn),
-	DEF_OPT_UINT8("wait_until_ctimeout"   , OFS(wait_until_ctimeout)    , 0),
-	DEF_OPT_UINT8("csp_block_fakecws"     , OFS(csp.block_fakecws)      , 0),
+	DEF_OPT_INT32("csp_port"                          , OFS(csp_port)                              , 0),
+	DEF_OPT_FUNC("csp_serverip"                       , OFS(csp_srvip)                             , serverip_fn),
+	DEF_OPT_FUNC("csp_ecm_filter"                     , OFS(csp.filter_caidtab)                    , cacheex_hitvaluetab_fn),
+	DEF_OPT_UINT8("csp_allow_request"                 , OFS(csp.allow_request)                     , 1),
+	DEF_OPT_UINT8("csp_allow_reforward"               , OFS(csp.allow_reforward)                   , 0),
+	DEF_OPT_FUNC("cacheex_cw_check"                   , OFS(cacheex_cwcheck_tab)                   , cacheex_cwcheck_tab_fn),
+	DEF_OPT_UINT8("wait_until_ctimeout"               , OFS(wait_until_ctimeout)                   , 0),
+	DEF_OPT_UINT8("csp_block_fakecws"                 , OFS(csp.block_fakecws)                     , 0),
 #ifdef CS_CACHEEX_AIO
-	DEF_OPT_FUNC("cacheex_nopushafter"    , OFS(cacheex_nopushafter_tab), caidvaluetab_fn),
-	DEF_OPT_UINT8("waittime_block_start"  , OFS(waittime_block_start)   , 0),
-	DEF_OPT_INT32("waittime_block_time"   , OFS(waittime_block_time)    , 0),
+	DEF_OPT_FUNC("cacheex_nopushafter"                , OFS(cacheex_nopushafter_tab)               , caidvaluetab_fn),
+	DEF_OPT_UINT8("waittime_block_start"              , OFS(waittime_block_start)                  , 0),
+	DEF_OPT_INT32("waittime_block_time"               , OFS(waittime_block_time)                   , 0),
 #endif
 #endif
 #ifdef CW_CYCLE_CHECK
-	DEF_OPT_INT8("cwcycle_check_enable"   , OFS(cwcycle_check_enable)   , 0),
-	DEF_OPT_FUNC("cwcycle_check_caid"     , OFS(cwcycle_check_caidtab)  , check_caidtab_fn),
-	DEF_OPT_INT32("cwcycle_maxlist"       , OFS(maxcyclelist)           , 500),
-	DEF_OPT_INT32("cwcycle_keeptime"      , OFS(keepcycletime)          , 15),
-	DEF_OPT_INT8("cwcycle_onbad"          , OFS(onbadcycle)             , 1),
-	DEF_OPT_INT8("cwcycle_dropold"        , OFS(cwcycle_dropold)        , 1),
-	DEF_OPT_INT8("cwcycle_sensitive"      , OFS(cwcycle_sensitive)      , 4),
-	DEF_OPT_INT8("cwcycle_allowbadfromffb", OFS(cwcycle_allowbadfromffb), 0),
-	DEF_OPT_INT8("cwcycle_usecwcfromce"   , OFS(cwcycle_usecwcfromce)   , 0),
+	DEF_OPT_INT8("cwcycle_check_enable"               , OFS(cwcycle_check_enable)                  , 0),
+	DEF_OPT_FUNC("cwcycle_check_caid"                 , OFS(cwcycle_check_caidtab)                 , check_caidtab_fn),
+	DEF_OPT_INT32("cwcycle_maxlist"                   , OFS(maxcyclelist)                          , 500),
+	DEF_OPT_INT32("cwcycle_keeptime"                  , OFS(keepcycletime)                         , 15),
+	DEF_OPT_INT8("cwcycle_onbad"                      , OFS(onbadcycle)                            , 1),
+	DEF_OPT_INT8("cwcycle_dropold"                    , OFS(cwcycle_dropold)                       , 1),
+	DEF_OPT_INT8("cwcycle_sensitive"                  , OFS(cwcycle_sensitive)                     , 4),
+	DEF_OPT_INT8("cwcycle_allowbadfromffb"            , OFS(cwcycle_allowbadfromffb)               , 0),
+	DEF_OPT_INT8("cwcycle_usecwcfromce"               , OFS(cwcycle_usecwcfromce)                  , 0),
 #endif
 	DEF_LAST_OPT
 };
@@ -914,23 +952,34 @@ static const struct config_list scam_opts[] =
 static const struct config_list scam_opts[] = { DEF_LAST_OPT };
 #endif
 
-#ifdef WITH_EMU
+#ifdef MODULE_STREAMRELAY
 static bool streamrelay_should_save_fn(void *UNUSED(var))
 {
-	return 1;
+	return cfg.stream_relay_enabled;
 }
 static const struct config_list streamrelay_opts[] =
 {
 	DEF_OPT_SAVE_FUNC(streamrelay_should_save_fn),
-	DEF_OPT_STR("stream_source_host"          , OFS(emu_stream_source_host),          "127.0.0.1"),
-	DEF_OPT_INT32("stream_source_port"        , OFS(emu_stream_source_port),          8001),
-	DEF_OPT_STR("stream_source_auth_user"     , OFS(emu_stream_source_auth_user),     NULL),
-	DEF_OPT_STR("stream_source_auth_password" , OFS(emu_stream_source_auth_password), NULL),
-	DEF_OPT_INT32("stream_relay_port"         , OFS(emu_stream_relay_port),           17999),
-	DEF_OPT_UINT32("stream_ecm_delay"         , OFS(emu_stream_ecm_delay),            600),
-	DEF_OPT_INT8("stream_relay_enabled"       , OFS(emu_stream_relay_enabled),        1),
-	DEF_OPT_INT8("stream_emm_enabled"         , OFS(emu_stream_emm_enabled),          1),
-	DEF_OPT_FUNC("stream_relay_ctab"          , OFS(emu_stream_relay_ctab),           check_caidtab_fn),
+	DEF_OPT_INT8("stream_relay_enabled"          , OFS(stream_relay_enabled),         0),
+	DEF_OPT_INT32("stream_relay_port"            , OFS(stream_relay_port),            17999),
+	DEF_OPT_STR("stream_relay_user"              , OFS(stream_relay_user),            NULL),
+	DEF_OPT_FUNC("stream_relay_ctab"             , OFS(stream_relay_ctab),            check_caidtab_fn),
+	DEF_OPT_STR("stream_source_host"             , OFS(stream_source_host),           "127.0.0.1"),
+	DEF_OPT_INT8("stream_client_source_host"     , OFS(stream_client_source_host),    1),
+	DEF_OPT_INT32("stream_source_port"           , OFS(stream_source_port),           DEFAULT_STREAM_SOURCE_PORT),
+	DEF_OPT_STR("stream_source_auth_user"        , OFS(stream_source_auth_user),      NULL),
+	DEF_OPT_STR("stream_source_auth_password"    , OFS(stream_source_auth_password),  NULL),
+	DEF_OPT_UINT32("stream_relay_buffer_time"    , OFS(stream_relay_buffer_time),     0),
+	DEF_OPT_UINT8("stream_relay_reconnect_count" , OFS(stream_relay_reconnect_count), 0),
+#ifdef WITH_EMU
+	DEF_OPT_INT8("stream_emm_enabled"            , OFS(emu_stream_emm_enabled),       0),
+	DEF_OPT_UINT32("stream_ecm_delay"            , OFS(emu_stream_ecm_delay),         600),
+#endif
+	DEF_OPT_INT8("stream_display_client"         , OFS(stream_display_client),        0),
+	DEF_OPT_INT8("stream_reuse_client"           , OFS(stream_reuse_client),          0),
+#ifdef WEBIF
+	DEF_OPT_INT8("stream_hide_client"            , OFS(stream_hide_client),           0),
+#endif
 	DEF_LAST_OPT
 };
 #else
@@ -1306,62 +1355,6 @@ static void dvbapi_services_fn(const char *UNUSED(token), char *value, void *UNU
 	// THIS OPTION IS NOT SAVED
 }
 
-extern struct s_dvbapi_priority *dvbapi_priority;
-
-static void dvbapi_caidtab_fn(const char *UNUSED(token), char *caidasc, void *UNUSED(setting), long cmd, FILE *UNUSED(f))
-{
-	char *ptr1, *ptr3, *saveptr1 = NULL;
-	if(!caidasc)
-		{ return; }
-	char type = (char)cmd;
-
-	for(ptr1 = strtok_r(caidasc, ",", &saveptr1); (ptr1); ptr1 = strtok_r(NULL, ",", &saveptr1))
-	{
-		uint32_t caid, prov;
-		if((ptr3 = strchr(trim(ptr1), ':')))
-			{ * ptr3++ = '\0'; }
-		else
-			{ ptr3 = ""; }
-
-		if(((caid = a2i(ptr1, 2)) | (prov = a2i(ptr3, 3))))
-		{
-			struct s_dvbapi_priority *entry;
-
-			if(!cs_malloc(&entry, sizeof(struct s_dvbapi_priority)))
-				{ return; }
-			entry->caid = caid;
-
-			if(type == 'd')
-			{
-				char tmp1[5];
-				snprintf(tmp1, sizeof(tmp1), "%04X", (uint)prov);
-				int32_t cw_delay = strtol(tmp1, NULL, 10);
-				entry->delay = cw_delay;
-			}
-			else
-			{
-				entry->provid = prov;
-			}
-
-			entry->type = type;
-			entry->next = NULL;
-
-			if(!dvbapi_priority)
-			{
-				dvbapi_priority = entry;
-			}
-			else
-			{
-				struct s_dvbapi_priority *p;
-				for(p = dvbapi_priority; p->next != NULL; p = p->next)
-					{ ; }
-				p->next = entry;
-			}
-		}
-	}
-	// THIS OPTION IS NOT SAVED
-}
-
 static bool dvbapi_should_save_fn(void *UNUSED(var))
 {
 	return cfg.dvbapi_enabled;
@@ -1375,19 +1368,21 @@ static const struct config_list dvbapi_opts[] =
 	DEF_OPT_INT8("pmt_mode"       , OFS(dvbapi_pmtmode)        , 0),
 	DEF_OPT_INT8("request_mode"   , OFS(dvbapi_requestmode)    , 0),
 	DEF_OPT_INT32("listen_port"   , OFS(dvbapi_listenport)     , 0),
+	DEF_OPT_FUNC("serverip"       , OFS(dvbapi_srvip)          , serverip_fn),
 	DEF_OPT_INT32("delayer"       , OFS(dvbapi_delayer)        , 0),
 	DEF_OPT_INT8("ecminfo_file"   , OFS(dvbapi_ecminfo_file)   , 1),
 	DEF_OPT_INT8("ecminfo_type"   , OFS(dvbapi_ecminfo_type)   , 0),
 	DEF_OPT_STR("user"            , OFS(dvbapi_usr)            , "dvbapi"),
 	DEF_OPT_INT8("read_sdt"       , OFS(dvbapi_read_sdt)       , 0),
 	DEF_OPT_INT8("write_sdt_prov" , OFS(dvbapi_write_sdt_prov) , 0),
+#ifdef WITH_EXTENDED_CW
 	DEF_OPT_INT8("extended_cw_api", OFS(dvbapi_extended_cw_api), 0),
+#endif
+#ifdef MODULE_STREAMRELAY
+	DEF_OPT_INT8("demuxer_fix"    , OFS(dvbapi_demuxer_fix)    , 0),
+#endif
 	DEF_OPT_FUNC("boxtype"        , OFS(dvbapi_boxtype)        , dvbapi_boxtype_fn),
 	DEF_OPT_FUNC("services"       , OFS(dvbapi_sidtabs.ok)     , dvbapi_services_fn),
-	// OBSOLETE OPTIONS
-	DEF_OPT_FUNC_X("priority"     , 0, dvbapi_caidtab_fn       , 'p'),
-	DEF_OPT_FUNC_X("ignore"       , 0, dvbapi_caidtab_fn       , 'i'),
-	DEF_OPT_FUNC_X("cw_delay"     , 0, dvbapi_caidtab_fn       , 'd'),
 	DEF_LAST_OPT
 };
 #else

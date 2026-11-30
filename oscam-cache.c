@@ -37,7 +37,7 @@ typedef struct cw_t
 	uint16_t            srvid;               // first srvid received
 	struct s_reader     *selected_reader;    // first answering: reader
 	struct s_client     *cacheex_src;        // first answering: cacheex client
-	uint64_t            grp;                 // updated grp
+	group_t             grp;                 // updated grp
 	uint8_t             csp;                 // updated if answer from csp
 	uint8_t             cacheex;             // updated if answer from cacheex
 	uint8_t             localcards;          // updated if answer from local cards (or proxy using localcards option)
@@ -309,7 +309,7 @@ struct ecm_request_t *check_cache(ECM_REQUEST *er, struct s_client *cl)
 	ECM_REQUEST *ecm = NULL;
 	ECMHASH *result;
 	CW *cw;
-	uint64_t grp = cl?cl->grp:0;
+	group_t grp = cl ? cl->grp : 0;
 
 	SAFE_RWLOCK_RDLOCK(&cache_lock);
 
@@ -444,13 +444,13 @@ static void cacheex_cache_add(ECM_REQUEST *er, ECMHASH *result, CW *cw, bool add
 		if (er->cacheex_src->account)
 			er->cacheex_src->account->cwcacheexerrcw++;
 
-		if (((0x0200| 0x0800) & cs_dblevel)) // avoid useless operations if debug is not enabled
+		if (((D_CACHEEX | D_CSP) & cs_dblevel)) // avoid useless operations if debug is not enabled
 		{
 			char cw1[16*3+2], cw2[16*3+2];
 			cs_hexdump(0, er->cw, 16, cw1, sizeof(cw1));
 			cs_hexdump(0, cw_first->cw, 16, cw2, sizeof(cw2));
 
-			char ip1[20]="", ip2[20]="";
+			char ip1[INET6_ADDRSTRLEN] = "", ip2[INET6_ADDRSTRLEN] = "";
 			if (check_client(er->cacheex_src))
 				cs_strncpy(ip1, cs_inet_ntoa(er->cacheex_src->ip), sizeof(ip1));
 			if (check_client(cw_first->cacheex_src))

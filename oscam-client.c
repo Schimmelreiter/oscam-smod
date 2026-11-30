@@ -5,6 +5,7 @@
 #include "cscrypt/md5.h"
 #include "module-anticasc.h"
 #include "module-cccam.h"
+#include "module-gbox.h"
 #include "module-webif.h"
 #include "oscam-array.h"
 #include "oscam-conf-chk.h"
@@ -144,7 +145,7 @@ static void cs_fake_client(struct s_client *client, char *usr, int32_t uniq, IN_
 		if(cl != client && cl->typ == 'c' && !cl->dup && account && streq(account->usr, usr)
 			&& uniq < 5 && ((uniq % 2) || !IP_EQUAL(cl->ip, ip)))
 		{
-			char buf[20];
+			char buf[INET6_ADDRSTRLEN];
 
 			con_count++;
 			if(con_count <= account->max_connections)
@@ -202,14 +203,28 @@ static void cs_fake_client(struct s_client *client, char *usr, int32_t uniq, IN_
 
 /* Resolves the ip of the hostname of the specified account and saves it in account->dynip.
    If the hostname is not configured, the ip is set to 0. */
-static void cs_user_resolve(struct s_auth *account)
+static void cs_user_resolve(struct s_auth *account
+#ifdef IPV6SUPPORT
+, uint8_t ipv4force
+#endif
+)
 {
 	if(account->dyndns)
 	{
 		IN_ADDR_T lastip;
 		IP_ASSIGN(lastip, account->dynip);
-		cs_resolve(account->dyndns, &account->dynip, NULL, NULL);
-
+#ifdef IPV6SUPPORT
+		if (ipv4force)
+		{
+			cs_resolve_v4(account->dyndns, &account->dynip, NULL, NULL);
+		}
+		else
+		{
+#endif
+			cs_resolve(account->dyndns, &account->dynip, NULL, NULL);
+#ifdef IPV6SUPPORT
+		}
+#endif
 		if(!IP_EQUAL(lastip, account->dynip))
 		{
 			cs_log("%s: resolved ip=%s", account->dyndns, cs_inet_ntoa(account->dynip));
@@ -374,8 +389,7 @@ int32_t cs_auth_client(struct s_client *client, struct s_auth *account, const ch
 	char *t_msg[] = { buf, "invalid access", "invalid ip", "unknown reason", "protocol not allowed" };
 	struct s_module *module = get_module(client);
 
-	memset(&client->grp, 0xff, sizeof(uint64_t));
-	//client->grp=0xffffffffffffff;
+	memset(&client->grp, 0xff, sizeof(client->grp));
 	if((intptr_t)account != 0 && (intptr_t)account != -1 && account->disabled)
 	{
 		cs_add_violation(client, account->usr);
@@ -425,7 +439,14 @@ int32_t cs_auth_client(struct s_client *client, struct s_auth *account, const ch
 			if(IP_ISSET(client->ip) && account->dyndns)
 			{
 				if(!IP_EQUAL(client->ip, account->dynip))
+#ifndef IPV6SUPPORT
 					{ cs_user_resolve(account); }
+#else
+					{ cs_user_resolve(account, 0); }
+				// fallback to ipv4 if ipv6 not matching
+				if (!IP_EQUAL(client->ip, account->dynip))
+					{ cs_user_resolve(account, 1); }
+#endif
 				if(!IP_EQUAL(client->ip, account->dynip))
 				{
 					cs_add_violation(client, account->usr);
@@ -543,7 +564,7 @@ int32_t cs_auth_client(struct s_client *client, struct s_auth *account, const ch
 
 void cs_disconnect_client(struct s_client *client)
 {
-	char buf[32] = { 0 };
+	char buf[INET6_ADDRSTRLEN + 6] = { 0 };
 
 	if(IP_ISSET(client->ip))
 	{
@@ -728,6 +749,13 @@ void client_check_status(struct s_client *cl)
 			struct s_reader *rdr = cl->reader;
 			if(!rdr || !rdr->enable || !rdr->active) // reader is disabled or restarting at this moment
 			{
+				break;
+			}
+
+			// Bootstrap retries must work before an incoming GBox client exists.
+			if(gbox_reader_hello_pending(cl))
+			{
+				add_job(cl, ACTION_READER_GBOX_HELLO, NULL, 0);
 				break;
 			}
 

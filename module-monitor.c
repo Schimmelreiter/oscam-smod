@@ -256,7 +256,7 @@ static char *monitor_client_info(char id, struct s_client *cl, char *sbuf)
 
 	if(cl)
 	{
-		char ldate[16], ltime[16];
+		char ldate[20], ltime[16];
 		const char *usr;
 		int32_t lsec, isec, con, cau, lrt = - 1;
 		time_t now;
@@ -314,9 +314,9 @@ static char *monitor_client_info(char id, struct s_client *cl, char *sbuf)
 				lrt = cl->cwlastresptime;
 			}
 			localtime_r(&cl->login, &lt);
-			// snprintf(ldate, sizeof(ldate), " %02d.%02d.%02d", lt.tm_mday, lt.tm_mon + 1, lt.tm_year % 100);
 			int32_t cnr = get_threadnum(cl);
-			snprintf(ltime, sizeof(ldate), "%02d:%02d:%02d", lt.tm_hour, lt.tm_min, lt.tm_sec);
+			snprintf(ldate, sizeof(ldate), " %02d.%02d.%02d", lt.tm_mday, lt.tm_mon + 1, lt.tm_year % 100);
+			snprintf(ltime, sizeof(ltime), "%02d:%02d:%02d", lt.tm_hour, lt.tm_min, lt.tm_sec);
 			snprintf(sbuf, 256, "[%c--CCC]%8X|%c|%d|%s|%d|%d|%s|%d|%s|%s|%s|%d|%04X@%06X:%04X|%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d\n",
 					 id, cl->tid, cl->typ, cnr, usr, cau, cl->crypted,
 					 cs_inet_ntoa(cl->ip), cl->port, client_get_proto(cl),
@@ -364,7 +364,7 @@ static void monitor_send_details(char *txt, uint32_t tid)
 static void monitor_send_details_version(void)
 {
 	char buf[256];
-	snprintf(buf, sizeof(buf), "[V-0000]version=%s, build=%s, system=%s\n", CS_VERSION, CS_SVN_VERSION, CS_TARGET);
+	snprintf(buf, sizeof(buf), "[V-0000]version=%s, system=%s\n", CS_VERSION, CS_TARGET);
 	monitor_send_info(buf, 1);
 }
 
@@ -377,7 +377,7 @@ static void monitor_send_keepalive_ack(void)
 
 static void monitor_process_details_master(char *buf, uint32_t pid)
 {
-	snprintf(buf, 256, "Version=%sr%s", CS_VERSION, CS_SVN_VERSION);
+	snprintf(buf, 256, "Version=%s", CS_VERSION);
 	monitor_send_details(buf, pid);
 	snprintf(buf, 256, "System=%s", CS_TARGET);
 	monitor_send_details(buf, pid);

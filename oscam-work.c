@@ -14,6 +14,7 @@
 #include "module-cccam.h"
 #include "module-cccam-data.h"
 #include "module-cccshare.h"
+#include "module-gbox.h"
 #include "oscam-time.h"
 
 extern CS_MUTEX_LOCK system_lock;
@@ -126,7 +127,8 @@ void *work_thread(void *ptr)
 		{ return NULL; }
 
 	cl->work_mbuf = mbuf; // Track locally allocated data, because some callback may call cs_exit/cs_disconect_client/pthread_exit and then mbuf would be leaked
-	int32_t n = 0, rc = 0, i, idx, s;
+	int32_t n = 0, rc = 0, i, idx, s, dblvl;
+	(void)dblvl;
 	uint8_t dcw[16];
 	int8_t restart_reader = 0;
 
@@ -235,7 +237,8 @@ void *work_thread(void *ptr)
 			struct timeb actualtime;
 			cs_ftime(&actualtime);
 			int64_t gone = comp_timeb(&actualtime, &data->time);
-			if(data != &tmp_data && gone > (int) cfg.ctimeout+1000)
+			// The initial GBox hello must survive slow reader initialization.
+			if(data != &tmp_data && data->action != ACTION_READER_GBOX_HELLO && gone > (int) cfg.ctimeout+1000)
 			{
 				cs_log_dbg(D_TRACE, "dropping client data for %s time %"PRId64" ms", username(cl), gone);
 				__free_job_data(cl, data);
@@ -301,17 +304,51 @@ void *work_thread(void *ptr)
 					reader_do_emm(reader, data->ptr);
 					break;
 
+				case ACTION_READER_SENDCMD:
+#ifdef READER_VIDEOGUARD
+					if (!reader)
+						{ break; }
+					dblvl = cs_dblevel;
+					cs_dblevel = dblvl | D_READER;
+					rc = cardreader_do_rawcmd(reader, data->ptr);
+					cs_log_dbg(D_TRACE, "sendcmd rc: %i, csystem: %s", rc, reader->csystem->desc);
+					if(rc == -9)
+					{
+						CMD_PACKET *cp = data->ptr;
+						uint8_t response[MAX_CMD_SIZE];
+						memset(response, 0, sizeof(response));
+						uint16_t response_length[1] = { 0 };
+						rc = reader_cmd2icc(reader, cp->cmd, cp->cmdlen, response, response_length);
+						cs_log_dbg(D_TRACE, "sendcmd rc: %i, len: %i", rc, *response_length);
+						if (*response_length)
+						{
+							cs_log_dump_dbg(D_TRACE, response, *response_length, "sendcmd response:");
+						}
+					}
+					cs_dblevel = dblvl;
+#endif
+					break;
+
 				case ACTION_READER_CARDINFO:
 					reader_do_card_info(reader);
 					break;
 
 				case ACTION_READER_POLL_STATUS:
+#ifdef READER_VIDEOGUARD
 					cardreader_poll_status(reader);
+#endif
 					break;
 
 				case ACTION_READER_INIT:
 					if(!cl->init_done)
-						{ reader_init(reader); }
+					{
+						if(reader_init(reader))
+							{ gbox_send_reader_hello(cl); }
+					}
+					break;
+
+				case ACTION_READER_GBOX_HELLO:
+					gbox_send_reader_hello(cl);
 					break;
 
 				case ACTION_READER_RESTART:

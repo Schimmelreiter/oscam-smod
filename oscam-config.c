@@ -13,12 +13,9 @@
 #include "oscam-string.h"
 #include "oscam-time.h"
 
-extern uint16_t len4caid[256];
-
 #define cs_srid      "oscam.srvid"
 #define cs_ratelimit "oscam.ratelimit"
 #define cs_trid      "oscam.tiers"
-#define cs_l4ca      "oscam.guess"
 #define cs_sidt      "oscam.services"
 #define cs_whitelist "oscam.whitelist"
 #define cs_provid    "oscam.provid"
@@ -308,9 +305,9 @@ int32_t init_sidtab(void)
 		if((token[0] == '[') && (token[l - 1] == ']'))
 		{
 			token[l - 1] = 0;
-			if(nr > MAX_SIDBITS)
+			if(nr >= MAX_SIDBITS)
 			{
-				fprintf(stderr, "Warning: Service No.%d - '%s' ignored. Max allowed Services %d\n", nr, strtolower(token + 1), MAX_SIDBITS);
+				fprintf(stderr, "Warning: Service No.%d - '%s' ignored. Max allowed Services %d\n", nr + 1, strtolower(token + 1), MAX_SIDBITS);
 				nr++;
 				nrr++;
 			}
@@ -338,6 +335,31 @@ int32_t init_sidtab(void)
 	}
 	NULLFREE(token);
 	fclose(fp);
+
+	int32_t sidtab_count = 0;
+	struct s_sidtab *last_allowed = NULL;
+	for(ptr = cfg.sidtab; ptr; ptr = ptr->next)
+	{
+		sidtab_count++;
+		if(sidtab_count == MAX_SIDBITS)
+		{
+			last_allowed = ptr;
+		}
+	}
+
+	if(sidtab_count > MAX_SIDBITS && last_allowed)
+	{
+		struct s_sidtab *next, *overflow = last_allowed->next;
+		last_allowed->next = NULL;
+		while(overflow)
+		{
+			next = overflow->next;
+			free_sidtab(overflow);
+			overflow = next;
+			nrr++;
+		}
+		cs_log("WARNING: services configuration exceeds limit (%d > %d), truncating overflow entries", sidtab_count, MAX_SIDBITS);
+	}
 
 	show_sidtab(cfg.sidtab);
 	++cfg_sidtab_generation;
@@ -770,7 +792,7 @@ int32_t init_srvid(void)
 		if(nr > 2000)
 		{
 			cs_log("WARNING: You risk high CPU load and high ECM times with more than 2000 service-id's!");
-			cs_log("HINT: --> use optimized lists from https://wiki.streamboard.tv/wiki/Srvid");
+			cs_log("HINT: --> use optimized lists from %s/Srvid", WIKI_URL);
 		}
 	}
 
@@ -974,11 +996,9 @@ static struct s_rlimit *ratelimit_read_int(void)
 	char token[1024], str1[1024];
 	int32_t i, ret, count = 0;
 	struct s_rlimit *new_rlimit = NULL, *entry, *last = NULL;
-	uint32_t line = 0;
 
 	while(fgets(token, sizeof(token), fp))
 	{
-		line++;
 		if(cs_strlen(token) <= 1) { continue; }
 		if(token[0] == '#' || token[0] == '/') { continue; }
 		if(cs_strlen(token) > 1024) { continue; }
@@ -1402,46 +1422,6 @@ void global_whitelist_read(void)
 	}
 }
 
-void init_len4caid(void)
-{
-	FILE *fp = open_config_file(cs_l4ca);
-	if(!fp)
-		{ return; }
-
-	int32_t nr;
-	char *value, *token;
-
-	if(!cs_malloc(&token, MAXLINESIZE))
-		{ return; }
-
-	memset(len4caid, 0, sizeof(uint16_t) << 8);
-	for(nr = 0; fgets(token, MAXLINESIZE, fp);)
-	{
-		int32_t i, c;
-		char *ptr;
-		if(!(value = strchr(token, ':')))
-			{ continue; }
-		*value++ = '\0';
-		if((ptr = strchr(value, '#')))
-			{ * ptr = '\0'; }
-		if(cs_strlen(trim(token)) != 2)
-			{ continue; }
-		if(cs_strlen(trim(value)) != 4)
-			{ continue; }
-		if((i = byte_atob(token)) < 0)
-			{ continue; }
-		if((c = word_atob(value)) < 0)
-			{ continue; }
-		len4caid[i] = c;
-		nr++;
-	}
-	NULLFREE(token);
-	fclose(fp);
-	if(nr)
-		{ cs_log("%d lengths for caid guessing loaded", nr); }
-	return;
-}
-
 #ifdef MODULE_SERIAL
 static struct s_twin *twin_read_int(void)
 {
@@ -1451,11 +1431,9 @@ static struct s_twin *twin_read_int(void)
 	char token[1024], str1[1024];
 	int32_t i, ret, count = 0;
 	struct s_twin *new_twin = NULL, *entry, *last = NULL;
-	uint32_t line = 0;
 
 	while(fgets(token, sizeof(token), fp))
 	{
-		line++;
 		if(cs_strlen(token) <= 1) { continue; }
 		if(token[0] == '#' || token[0] == '/') { continue; }
 		if(cs_strlen(token) > 1024) { continue; }

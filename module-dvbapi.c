@@ -11,8 +11,8 @@
 #include "module-dvbapi-coolapi.h"
 #include "module-dvbapi-stapi.h"
 #include "module-dvbapi-chancache.h"
-#include "module-emulator-streamserver.h"
 #include "module-stat.h"
+#include "module-streamrelay.h"
 #include "oscam-chk.h"
 #include "oscam-client.h"
 #include "oscam-config.h"
@@ -27,6 +27,8 @@
 #include "reader-irdeto.h"
 #include "cscrypt/md5.h"
 extern int32_t exit_oscam;
+
+static int32_t dvbapi_listenport_active = 0;
 
 #if defined (__CYGWIN__)
 #define F_NOTIFY 0
@@ -199,7 +201,7 @@ static const char *get_extension_descriptor_txt(uint8_t extension_tag)
 
 void flush_read_fd(int32_t demux_id, int32_t num, int fd)
 {
-	if(!cfg.dvbapi_listenport && cfg.dvbapi_boxtype != BOXTYPE_PC_NODMX)
+	if(!dvbapi_listenport_active && cfg.dvbapi_boxtype != BOXTYPE_PC_NODMX)
 	{
 		cs_log_dbg(D_DVBAPI,"Demuxer %d flushing stale input data of filter %d (fd:%d)", demux_id, num + 1, fd);
 
@@ -385,6 +387,7 @@ static uint32_t ca_descramblers_used = 0; // total number of used descramblers d
 static int32_t ca_fd[CA_MAX]; // holds fd handle of all ca devices (0 not in use)
 static LLIST *ll_activestreampids; // list of all enabled streampids on ca devices
 static int32_t assoc_fd[MAX_ASSOC_FD]; // list of all client sockets
+static uint8_t ca_soft_csa[MAX_DEMUX] = {0};
 
 bool is_dvbapi_usr(char *usr)
 {
@@ -662,7 +665,7 @@ int32_t dvbapi_net_send(uint32_t request, int32_t socket_fd, uint32_t msgid, int
 			size += 2;
 			uint8_t *info_len = &packet[size]; // info string length
 			size += 1;
-
+#ifdef WITH_EXTENDED_CW
 			if(cfg.dvbapi_extended_cw_api == 1)
 			{
 				cs_strncat(capabilities, ",e1mk", sizeof(capabilities)); // extended cw, key follows mode - supports CSA, DES, AES128
@@ -672,9 +675,9 @@ int32_t dvbapi_net_send(uint32_t request, int32_t socket_fd, uint32_t msgid, int
 			{
 				cs_strncat(capabilities, ",e2", sizeof(capabilities)); // usage of DES algo signalled through PID index - CSA and DES only
 			}
-
-			*info_len = snprintf((char *) &packet[size], sizeof(packet) - size, "OSCam v%s, build r%s (%s); %s",
-						CS_VERSION, CS_SVN_VERSION, CS_TARGET, capabilities + 1);
+#endif
+			*info_len = snprintf((char *) &packet[size], sizeof(packet) - size, "OSCam %s (%s); %s",
+						CS_VERSION, CS_TARGET, capabilities + 1);
 
 			size += *info_len;
 			break;
@@ -932,7 +935,7 @@ int32_t dvbapi_set_filter(int32_t demux_id, int32_t api, uint16_t pid, uint16_t 
 	{
 		case DVBAPI_3:
 		{
-			if(cfg.dvbapi_listenport || cfg.dvbapi_boxtype == BOXTYPE_PC_NODMX)
+			if(dvbapi_listenport_active || cfg.dvbapi_boxtype == BOXTYPE_PC_NODMX)
 			{
 				ret = filterfd = DUMMY_FD;
 			}
@@ -979,7 +982,7 @@ int32_t dvbapi_set_filter(int32_t demux_id, int32_t api, uint16_t pid, uint16_t 
 			{
 				memcpy(sFP2.filter.filter, filt, 16);
 				memcpy(sFP2.filter.mask, mask, 16);
-				if(cfg.dvbapi_listenport || cfg.dvbapi_boxtype == BOXTYPE_PC_NODMX)
+				if(dvbapi_listenport_active || cfg.dvbapi_boxtype == BOXTYPE_PC_NODMX)
 				{
 					ret = dvbapi_net_send(DVBAPI_DMX_SET_FILTER,
 								demux[demux_id].socket_fd,
@@ -1147,7 +1150,7 @@ static int32_t dvbapi_detect_api(void)
 	selected_api = COOLAPI;
 	selected_box = BOX_INDEX_COOLSTREAM;
 	disable_pmt_files = 1;
-	cfg.dvbapi_listenport = 0;
+	dvbapi_listenport_active = 0;
 	cs_log("Detected Coolstream API");
 	return 1;
 #else
@@ -1155,7 +1158,8 @@ static int32_t dvbapi_detect_api(void)
 	{
 		selected_api = DVBAPI_3;
 		selected_box = BOX_INDEX_DREAMBOX_DVBAPI3;
-		if(cfg.dvbapi_listenport)
+		dvbapi_listenport_active = cfg.dvbapi_listenport;
+		if(dvbapi_listenport_active)
 		{
 			cs_log("Using TCP listen socket, API forced to DVBAPIv3 (%d), userconfig boxtype: %d",
 				selected_api, cfg.dvbapi_boxtype);
@@ -1171,14 +1175,14 @@ static int32_t dvbapi_detect_api(void)
 	{
 		selected_api = DVBAPI_3;
 		selected_box = BOX_INDEX_QBOXHD;
-		cfg.dvbapi_listenport = 0;
+		dvbapi_listenport_active = 0;
 		disable_pmt_files = 1;
 		cs_log("Using SamyGO dvbapi v0.1");
 		return 1;
 	}
 	else
 	{
-		cfg.dvbapi_listenport = 0;
+		dvbapi_listenport_active = 0;
 	}
 
 	int32_t i = 0, n = 0, devnum = -1, dmx_fd = 0, filtercount = 0;
@@ -1249,6 +1253,14 @@ static int32_t dvbapi_detect_api(void)
 				maxfilter = filtercount;
 				cs_log("Detected %s Api: %d, userconfig boxtype: %d maximum number of filters is %d (oscam limit is %d)",
 					device_path, selected_api, cfg.dvbapi_boxtype, filtercount, MAX_FILTER);
+
+#ifdef MODULE_STREAMRELAY
+				// Log enabled demuxer fix
+				if(cfg.dvbapi_demuxer_fix)
+				{
+					cs_log("Demuxer fix enabled, try fixing stream relay audio/video sync...");
+				}
+#endif
 			}
 
 			// try at least 8 adapters
@@ -1336,7 +1348,7 @@ int32_t dvbapi_open_device(int32_t type, int32_t num, int32_t adapter)
 	int32_t ca_offset = 0;
 	char device_path[128], device_path2[128];
 
-	if(cfg.dvbapi_listenport || cfg.dvbapi_boxtype == BOXTYPE_PC_NODMX)
+	if(dvbapi_listenport_active || cfg.dvbapi_boxtype == BOXTYPE_PC_NODMX)
 	{
 		return DUMMY_FD;
 	}
@@ -1525,7 +1537,7 @@ int32_t dvbapi_stop_filternum(int32_t demux_id, int32_t num, uint32_t msgid)
 			{
 				case DVBAPI_3:
 				{
-					if(cfg.dvbapi_listenport || cfg.dvbapi_boxtype == BOXTYPE_PC_NODMX)
+					if(dvbapi_listenport_active || cfg.dvbapi_boxtype == BOXTYPE_PC_NODMX)
 					{
 						retfilter = dvbapi_net_send(DVBAPI_DMX_STOP,
 									demux[demux_id].socket_fd,
@@ -1594,7 +1606,7 @@ int32_t dvbapi_stop_filternum(int32_t demux_id, int32_t num, uint32_t msgid)
 			try++;
 
 			// on bad filterfd dont try to close!
-			if(!cfg.dvbapi_listenport && cfg.dvbapi_boxtype != BOXTYPE_PC_NODMX && errno != 9)
+			if(!dvbapi_listenport_active && cfg.dvbapi_boxtype != BOXTYPE_PC_NODMX && errno != 9)
 			{
 				if(selected_api == STAPI)
 				{
@@ -1848,6 +1860,12 @@ void dvbapi_start_emm_filter(int32_t demux_id)
 	{
 		if(!(rdr->grp & cl->grp))
 		{
+			char rdr_grp[CS_GROUP_FMT_LEN], cl_grp[CS_GROUP_FMT_LEN];
+			cs_log_dbg(D_DVBAPI, "Demuxer %d skip reader %s by group filter (reader=%s, client=%s)",
+				demux_id,
+				rdr->label,
+				cs_fmt_group(rdr_grp, sizeof(rdr_grp), rdr->grp),
+				cs_fmt_group(cl_grp, sizeof(cl_grp), cl->grp));
 			continue;
 		}
 
@@ -2482,12 +2500,12 @@ void dvbapi_set_pid(int32_t demux_id, int32_t num, uint32_t idx, bool enable, bo
 								}
 								newidx = INDEX_INVALID; // flag this takeover / new index as handled
 							}
-
+#ifdef WITH_EXTENDED_CW
 							if(use_des && cfg.dvbapi_extended_cw_api == 2 && ca_pid2.index != -1)
 							{
 								ca_pid2.index |= 0x100; // flag DES algo through pid index
 							}
-
+#endif
 							if(cfg.dvbapi_boxtype == BOXTYPE_PC || cfg.dvbapi_boxtype == BOXTYPE_PC_NODMX)
 							{
 								dvbapi_net_send(DVBAPI_CA_SET_PID, demux[demux_id].socket_fd,
@@ -2501,6 +2519,11 @@ void dvbapi_set_pid(int32_t demux_id, int32_t num, uint32_t idx, bool enable, bo
 							}
 							else
 							{
+								if(ca_soft_csa[demux_id])
+								{
+									continue;
+								}
+
 								currentfd = ca_fd[i];
 								if(currentfd <= 0)
 								{
@@ -2631,8 +2654,9 @@ void dvbapi_stop_descrambling(int32_t demux_id, uint32_t msgid)
 	}
 	demux[demux_id].pidindex = -1;
 	demux[demux_id].curindex = -1;
+	demux[demux_id].srvtype = -1;
 
-	if(!cfg.dvbapi_listenport && cfg.dvbapi_boxtype != BOXTYPE_PC_NODMX)
+	if(!dvbapi_listenport_active && cfg.dvbapi_boxtype != BOXTYPE_PC_NODMX)
 	{
 		unlink(ECMINFO_FILE);
 	}
@@ -2709,19 +2733,10 @@ int32_t dvbapi_start_descrambling(int32_t demux_id, int32_t pid, int8_t checked,
 #ifdef WITH_STAPI5
 	cs_strncpy(er->dev_name, dev_list[demux[demux_id].dev_index].name, sizeof(dev_list[demux[demux_id].dev_index].name));
 #endif
-	struct timeb now;
-	cs_ftime(&now);
 
 	for(rdr = first_active_reader; rdr != NULL ; rdr = rdr->next)
 	{
 		int8_t match = matching_reader(er, rdr); // check for matching reader
-		int64_t gone = comp_timeb(&now, &rdr->emm_last);
-		if(gone > 3600*1000 && rdr->needsemmfirst && caid_is_irdeto(er->caid))
-		{
-			cs_log("Warning reader %s received no emms for the last %d seconds -> skip, this reader needs emms first!",
-				rdr->label, (int)(gone / 1000));
-			continue; // skip this card needs to process emms first before it can be used for descramble
-		}
 
 		if(p && p->force)
 		{
@@ -3441,7 +3456,7 @@ void dvbapi_resort_ecmpids(int32_t demux_id)
 		}
 		else // ecmpids with no matching readers are disabled and matching sidtabbits have now highest status
 		{
-			for(nr = 0, sidtab = cfg.sidtab; sidtab; sidtab = sidtab->next, nr++)
+			for(nr = 0, sidtab = cfg.sidtab; sidtab && nr < MAX_SIDBITS; sidtab = sidtab->next, nr++)
 			{
 				if(sidtab->num_caid | sidtab->num_provid | sidtab->num_srvid)
 				{
@@ -4357,6 +4372,7 @@ typedef struct demux_parameters
 	uint16_t onid;
 	uint16_t tsid;
 	uint32_t ens;
+	int64_t  srvtype;                       // service type mask from descriptor 0x85, or -1 if not present
 } demux_parameters_t;
 
 static void get_demux_parameters(const uint8_t *buffer, demux_parameters_t *parameters)
@@ -4447,7 +4463,13 @@ static void get_demux_parameters(const uint8_t *buffer, demux_parameters_t *para
 			}
 
 			case SERVICE_TYPE_MASK:
+			{
+				if(descriptor_length == 0x04)
+				{
+					parameters->srvtype = b2i(4, buffer + pos + 2);
+				}
 				break;
+			}
 
 			case DEMUX_DEVICE:
 			{
@@ -4610,6 +4632,7 @@ int32_t dvbapi_parse_capmt(const uint8_t *buffer, uint32_t length, int32_t connf
 	bool is_update = false;
 	demux_parameters_t parameters;
 	memset(&parameters, 0, sizeof(parameters));
+	parameters.srvtype = -1;
 
 #if defined WITH_COOLAPI || defined WITH_COOLAPI2
 	ca_pmt_list_management = CA_PMT_LIST_ONLY;
@@ -4773,10 +4796,12 @@ int32_t dvbapi_parse_capmt(const uint8_t *buffer, uint32_t length, int32_t connf
 			demux[demux_id].ens = parameters.ens;
 			demux[demux_id].tsid = parameters.tsid;
 			demux[demux_id].onid = parameters.onid;
+			demux[demux_id].srvtype = parameters.srvtype;
 			demux[demux_id].stop_descrambling = false;
 			demux[demux_id].running = false;
 			demux[demux_id].sdt_filter = -1;
 			demux[demux_id].rdr = NULL;
+			demux[demux_id].msgid = msgid;
 
 			if(pmtfile)
 			{
@@ -5320,8 +5345,8 @@ int32_t dvbapi_net_init_listenfd(void)
 
 	memset(&servaddr, 0, sizeof(servaddr));
 	SIN_GET_FAMILY(servaddr) = DEFAULT_AF;
-	SIN_GET_ADDR(servaddr) = ADDR_ANY;
-	SIN_GET_PORT(servaddr) = htons((uint16_t)cfg.dvbapi_listenport);
+	SIN_GET_ADDR(servaddr) = cfg.dvbapi_srvip;
+	SIN_GET_PORT(servaddr) = htons((uint16_t)dvbapi_listenport_active);
 
 	if((listenfd = socket(DEFAULT_AF, SOCK_STREAM, 0)) < 0)
 	{
@@ -5360,9 +5385,8 @@ void event_handler(int32_t UNUSED(signal))
 {
 	struct stat pmt_info;
 	char dest[1024];
-	DIR *dirp;
-	struct dirent entry, *dp = NULL;
-	int32_t i;
+	struct dirent **entries;
+	int32_t i, n;
 	int32_t pmt_fd = -1;
 	uint8_t mbuf[2048]; // dirty fix: larger buffer needed for CA PMT mode 6 with many parallel channels to decode
 
@@ -5440,28 +5464,24 @@ void event_handler(int32_t UNUSED(signal))
 		return;
 	}
 
-	dirp = opendir(TMPDIR);
-	if(!dirp)
+	n = scandir(TMPDIR, &entries, NULL, NULL);
+	if (n==-1)
 	{
-		cs_log_dbg(D_DVBAPI, "opendir failed (errno=%d %s)", errno, strerror(errno));
+		cs_log_dbg(D_DVBAPI, "scandir failed (errno=%d %s)", errno, strerror(errno));
 		SAFE_MUTEX_UNLOCK(&event_handler_lock);
 		return;
 	}
-
-	while(!cs_readdir_r(dirp, &entry, &dp))
+	while(n--)
 	{
-		if(!dp)
+		if(cs_strlen(entries[n]->d_name) < 7)
 		{
-			break;
-		}
-
-		if(cs_strlen(dp->d_name) < 7)
-		{
+			free(entries[n]);
 			continue;
 		}
 
-		if(strncmp(dp->d_name, "pmt", 3) != 0 || strncmp(dp->d_name + cs_strlen(dp->d_name) - 4, ".tmp", 4) != 0)
+		if(strncmp(entries[n]->d_name, "pmt", 3) != 0 || strncmp(entries[n]->d_name + cs_strlen(entries[n]->d_name) - 4, ".tmp", 4) != 0)
 		{
+			free(entries[n]);
 			continue;
 		}
 
@@ -5470,13 +5490,14 @@ void event_handler(int32_t UNUSED(signal))
 		for(p = dvbapi_priority; p != NULL; p = p->next) // stapi: check if there is a device connected to this pmt file!
 		{
 			if(p->type != 's') { continue; } // stapi rule?
-			if(strcmp(dp->d_name, p->pmtfile) != 0) { continue; } // same file?
+			if(strcmp(entries[n]->d_name, p->pmtfile) != 0) { continue; } // same file?
 			break; // found match!
 		}
 
 		if(p == NULL)
 		{
-			cs_log_dbg(D_DVBAPI, "No matching S: line in oscam.dvbapi for pmtfile %s -> skip!", dp->d_name);
+			cs_log_dbg(D_DVBAPI, "No matching S: line in oscam.dvbapi for pmtfile %s -> skip!", entries[n]->d_name);
+			free(entries[n]);
 			continue;
 		}
 #endif
@@ -5484,30 +5505,34 @@ void event_handler(int32_t UNUSED(signal))
 		if (!cs_strlen(TMPDIR))
 		{
 			cs_log_dbg(D_DVBAPI, "BUG! cs_strlen(TMPDIR)!!!\n");
+			free(entries[n]);
 			continue;
 		}
 
-		if (!cs_strlen(dp->d_name))
+		if (!cs_strlen(entries[n]->d_name))
 		{
-			cs_log_dbg(D_DVBAPI, "BUG! cs_strlen(dp->d_name)!!!\n");
+			cs_log_dbg(D_DVBAPI, "BUG! cs_strlen(entries[n]->d_name)!!!\n");
+			free(entries[n]);
 			continue;
 		}
 
-		if((cs_strlen(dp->d_name) + cs_strlen(TMPDIR) - 1) > sizeof(dest))
+		if((cs_strlen(entries[n]->d_name) + cs_strlen(TMPDIR) - 1) > sizeof(dest))
 		{
-			cs_log_dbg(D_DVBAPI, "BUG! Sum of the (d_name + TMPDIR) = %u > sizeof(dest) !!!\n", (unsigned int)(cs_strlen(dp->d_name) + cs_strlen(TMPDIR) - 1));
+			cs_log_dbg(D_DVBAPI, "BUG! Sum of the (d_name + TMPDIR) = %u > sizeof(dest) !!!\n", (unsigned int)(cs_strlen(entries[n]->d_name) + cs_strlen(TMPDIR) - 1));
+			free(entries[n]);
 			continue;
 		}
 		else
 		{
 			memcpy(dest, TMPDIR, cs_strlen(TMPDIR));
-			memcpy(dest + cs_strlen(TMPDIR), dp->d_name, cs_strlen(dp->d_name));
-			dest[cs_strlen(TMPDIR) + cs_strlen(dp->d_name)] = '\0';
+			memcpy(dest + cs_strlen(TMPDIR), entries[n]->d_name, cs_strlen(entries[n]->d_name));
+			dest[cs_strlen(TMPDIR) + cs_strlen(entries[n]->d_name)] = '\0';
 			pmt_fd = open(dest, O_RDONLY);
 		}
 
 		if(pmt_fd < 0)
 		{
+			free(entries[n]);
 			continue;
 		}
 
@@ -5518,6 +5543,7 @@ void event_handler(int32_t UNUSED(signal))
 			{
 				cs_log("ERROR: Could not close PMT fd (errno=%d %s)", errno, strerror(errno));
 			}
+			free(entries[n]);
 			continue;
 		}
 
@@ -5525,7 +5551,7 @@ void event_handler(int32_t UNUSED(signal))
 
 		for(i = 0; i < MAX_DEMUX; i++)
 		{
-			if(strcmp(demux[i].pmt_file, dp->d_name) == 0)
+			if(strcmp(demux[i].pmt_file, entries[n]->d_name) == 0)
 			{
 				if((time_t)pmt_info.st_mtime == demux[i].pmt_time)
 				{
@@ -5542,6 +5568,7 @@ void event_handler(int32_t UNUSED(signal))
 			{
 				cs_log("ERROR: Could not close PMT fd (errno=%d %s)", errno, strerror(errno));
 			}
+			free(entries[n]);
 			continue;
 		}
 		cs_log_dbg(D_DVBAPI, "found pmt file %s", dest);
@@ -5558,6 +5585,7 @@ void event_handler(int32_t UNUSED(signal))
 		if(len < 1)
 		{
 			cs_log_dbg(D_DVBAPI, "pmt file %s have invalid len!", dest);
+			free(entries[n]);
 			continue;
 		}
 
@@ -5570,6 +5598,7 @@ void event_handler(int32_t UNUSED(signal))
 		if((len < 6) || ((len % 2) != 0) || ((len / 2) > sizeof(dest)))
 		{
 			cs_log_dbg(D_DVBAPI, "error parsing QboxHD pmt.tmp, incorrect length");
+			free(entries[n]);
 			continue;
 		}
 
@@ -5589,17 +5618,19 @@ void event_handler(int32_t UNUSED(signal))
 		}
 
 		cs_log_dump_dbg(D_DVBAPI, (uint8_t *)dest, len / 2, "QboxHD pmt.tmp:");
-		demux_id = dvbapi_parse_capmt((uint8_t *)dest + 4, (len / 2) - 4, -1, dp->d_name, 0, 0);
+		demux_id = dvbapi_parse_capmt((uint8_t *)dest + 4, (len / 2) - 4, -1, entries[n]->d_name, 0, 0);
 #else
 		if(len > sizeof(dest))
 		{
 			cs_log_dbg(D_DVBAPI, "event_handler() dest buffer is to small for pmt data!");
+			free(entries[n]);
 			continue;
 		}
 
 		if(len < 16)
 		{
 			cs_log_dbg(D_DVBAPI, "event_handler() received pmt is too small! (%d < 16 bytes!)", len);
+			free(entries[n]);
 			continue;
 		}
 
@@ -5614,14 +5645,15 @@ void event_handler(int32_t UNUSED(signal))
 		memcpy(dest + 7, mbuf + 12, len - 12 - 4);
 
 		cs_log_dump_dbg(D_DVBAPI, (uint8_t *)dest, 7 + len - 12 - 4, "CA PMT:"); // Actual CA PMT message
-		demux_id = dvbapi_parse_capmt((uint8_t *)dest, 7 + len - 12 - 4, -1, dp->d_name, 0, 0);
+		demux_id = dvbapi_parse_capmt((uint8_t *)dest, 7 + len - 12 - 4, -1, entries[n]->d_name, 0, 0);
 #endif
 
 		if(demux_id >= 0)
 		{
-			cs_strncpy(demux[demux_id].pmt_file, dp->d_name, sizeof(demux[demux_id].pmt_file));
+			cs_strncpy(demux[demux_id].pmt_file, entries[n]->d_name, sizeof(demux[demux_id].pmt_file));
 			demux[demux_id].pmt_time = (time_t)pmt_info.st_mtime;
 		}
+		free(entries[n]);
 
 		if(cfg.dvbapi_pmtmode == 3)
 		{
@@ -5629,7 +5661,7 @@ void event_handler(int32_t UNUSED(signal))
 			break;
 		}
 	}
-	closedir(dirp);
+	free(entries);
 	SAFE_MUTEX_UNLOCK(&event_handler_lock);
 }
 
@@ -5714,7 +5746,7 @@ void dvbapi_process_input(int32_t demux_id, int32_t filter_num, uint8_t *buffer,
 		return;
 	}
 
-	if(filtertype == TYPE_ECM)
+	if(filtertype == TYPE_ECM && curpid)
 	{
 		uint32_t chid = 0x10000;
 		int8_t pvu_skip = 0;
@@ -5730,20 +5762,16 @@ void dvbapi_process_input(int32_t demux_id, int32_t filter_num, uint8_t *buffer,
 				cs_log_dbg(D_DVBAPI, "Received data with total length 0x%03X but max supported ECM length is 0x%03X -> Please report!",
 					sctlen, MAX_ECM_SIZE);
 
-				if(curpid)
-				{
-					curpid->tries -= 0x0E;
-				}
+				curpid->tries -= 0x0E;
+
 				return;
 			}
 
 			if(!(buffer[0] == 0x80 || buffer[0] == 0x81))
 			{
 				cs_log_dbg(D_DVBAPI, "Received an ECM with invalid ecmtable ID %02X -> ignoring!", buffer[0]);
-				if(curpid)
-				{
-					curpid->tries--;
-				}
+				curpid->tries--;
+
 				return;
 			}
 
@@ -5827,7 +5855,7 @@ void dvbapi_process_input(int32_t demux_id, int32_t filter_num, uint8_t *buffer,
 		er->vpid = curpid->VPID;
 		er->ecmlen = sctlen;
 		memcpy(er->ecm, buffer, er->ecmlen);
-		er->msgid = msgid;
+		er->msgid = (msgid > 0) ? msgid : demux[demux_id].msgid;
 		chid = get_subid(er); // fetch chid or fake chid
 		uint32_t fixedprovid = chk_provid(er->ecm, er->caid);
 
@@ -6462,7 +6490,7 @@ static void dvbapi_handlesockmsg(uint8_t *mbuf, uint16_t chunksize, uint16_t dat
 		case DVBAPI_AOT_CA_STOP:
 		{
 			cs_log_dbg(D_DVBAPI, "Received DVBAPI_AOT_CA_STOP object on socket %d:", connfd);
-			if(cfg.dvbapi_boxtype == BOXTYPE_IPBOX || cfg.dvbapi_boxtype == BOXTYPE_PC_NODMX || cfg.dvbapi_listenport)
+			if(cfg.dvbapi_boxtype == BOXTYPE_IPBOX || cfg.dvbapi_boxtype == BOXTYPE_PC_NODMX || dvbapi_listenport_active)
 			{
 				int32_t i;
 				int32_t demux_index = mbuf[7];
@@ -6737,10 +6765,11 @@ static void *dvbapi_main_local(void *cli)
 	}
 
 	int32_t listenfd = -1;
+	int8_t pmt6_waiting = 0;
 	if(cfg.dvbapi_boxtype != BOXTYPE_IPBOX_PMT &&
 		cfg.dvbapi_pmtmode != 2 && cfg.dvbapi_pmtmode != 5 && cfg.dvbapi_pmtmode != 6)
 	{
-		if(!cfg.dvbapi_listenport)
+		if(!dvbapi_listenport_active)
 		{
 			listenfd = dvbapi_init_listenfd();
 		}
@@ -6799,7 +6828,7 @@ static void *dvbapi_main_local(void *cli)
 #if defined WITH_COOLAPI || defined WITH_COOLAPI2 || defined WITH_NEUTRINO
 	int sysret = system("pzapit -rz");
 	if(sysret == -1){
-  		// To avoid not used and correct error handling by not ignoring system return value
+		// To avoid not used and correct error handling by not ignoring system return value
 	}
 #endif
 	cs_ftime(&start); // register start time
@@ -6815,17 +6844,28 @@ static void *dvbapi_main_local(void *cli)
 		{
 			if(listenfd < 0)
 			{
-				cs_log("PMT mode 6: Connecting to enigma CA PMT listen socket...");
+				if(!pmt6_waiting)
+				{
+					cs_log("PMT mode 6: Connecting to enigma CA PMT listen socket...");
+				}
 
 				// socket init
 				if((listenfd = socket(AF_UNIX, SOCK_STREAM, 0)) < 0)
 				{
-					cs_log("socket error (errno=%d %s)", errno, strerror(errno));
+					if(!pmt6_waiting)
+					{
+						cs_log_dbg(D_DVBAPI, "socket error (errno=%d %s), waiting for CA PMT server...", errno, strerror(errno));
+						pmt6_waiting = 1;
+					}
 					listenfd = -1;
 				}
 				else if(connect(listenfd, (struct sockaddr *)&saddr, sizeof(saddr)) < 0)
 				{
-					cs_log("socket connect error (errno=%d %s)", errno, strerror(errno));
+					if(!pmt6_waiting)
+					{
+						cs_log_dbg(D_DVBAPI, "socket connect error (errno=%d %s), waiting for CA PMT server...", errno, strerror(errno));
+						pmt6_waiting = 1;
+					}
 					close(listenfd);
 					listenfd = -1;
 				}
@@ -6834,6 +6874,8 @@ static void *dvbapi_main_local(void *cli)
 					pfd2[0].fd = listenfd;
 					pfd2[0].events = (POLLIN | POLLPRI);
 					type[0] = 1;
+					client_proto_version[0] = 0;
+					pmt6_waiting = 0;
 					cs_log("PMT mode 6: Successfully connected to CA PMT server (fd %d)", listenfd);
 				}
 			}
@@ -6873,7 +6915,7 @@ static void *dvbapi_main_local(void *cli)
 					continue; // deny obvious invalid fd!
 				}
 
-				if(!cfg.dvbapi_listenport && cfg.dvbapi_boxtype != BOXTYPE_PC_NODMX
+				if(!dvbapi_listenport_active && cfg.dvbapi_boxtype != BOXTYPE_PC_NODMX
 					&& selected_api != STAPI && selected_api != COOLAPI)
 				{
 					pfd2[pfdcount].fd = demux[i].demux_fd[g].fd;
@@ -6884,10 +6926,24 @@ static void *dvbapi_main_local(void *cli)
 				}
 
 				// count ecm filters to see if demuxing is possible anyway
-				if(demux[i].demux_fd[g].type == TYPE_ECM)
+#ifdef MODULE_STREAMRELAY
+				if(cfg.dvbapi_demuxer_fix)
 				{
-					ecmcounter++;
+					if(demux[i].demux_fd[g].type == TYPE_ECM || demux[i].demux_fd[g].type == 3 || demux[i].demux_fd[g].type == 6)
+					{
+						ecmcounter++;
+					}
 				}
+				else
+				{
+#endif
+					if(demux[i].demux_fd[g].type == TYPE_ECM)
+					{
+						ecmcounter++;
+					}
+#ifdef MODULE_STREAMRELAY
+				}
+#endif
 
 				// count emm filters also
 				if(demux[i].demux_fd[g].type == TYPE_EMM)
@@ -7124,6 +7180,7 @@ static void *dvbapi_main_local(void *cli)
 					if(pfd2[i].fd == listenfd && cfg.dvbapi_pmtmode == 6)
 					{
 						listenfd = -1;
+						pmt6_waiting = 0;
 					}
 					cs_log_dbg(D_DVBAPI, "Socket %d reported hard connection close", pfd2[i].fd);
 				}
@@ -7190,7 +7247,7 @@ static void *dvbapi_main_local(void *cli)
 							connfd = accept(listenfd, (struct sockaddr *)&servaddr, (socklen_t *)&clilen);
 							cs_log_dbg(D_DVBAPI, "new socket connection fd: %d", connfd);
 
-							if(cfg.dvbapi_listenport)
+							if(dvbapi_listenport_active)
 							{
 								// update webif data
 								client->ip = SIN_GET_ADDR(servaddr);
@@ -7250,9 +7307,9 @@ static void *dvbapi_main_local(void *cli)
 							close(connfd);
 
 							// last connection closed
-							if(!active_conn && (cfg.dvbapi_listenport || cfg.dvbapi_boxtype == BOXTYPE_PC_NODMX))
+							if(!active_conn && (dvbapi_listenport_active || cfg.dvbapi_boxtype == BOXTYPE_PC_NODMX))
 							{
-								if(cfg.dvbapi_listenport)
+								if(dvbapi_listenport_active)
 								{
 									// update webif data
 									client->ip = get_null_ip();
@@ -7328,6 +7385,16 @@ void dvbapi_write_cw(int32_t demux_id, int32_t pid, int32_t stream_id, uint8_t *
 	ca_descr_mode_t ca_descr_mode;
 	ca_descr_data_t ca_descr_data;
 
+	// determine if soft-mode CSA_ALT should be active on this demux
+	ca_soft_csa[demux_id] =
+		(
+			(algo == CW_ALGO_CSA_ALT) &&
+			(demux[demux_id].client_proto_version == 3)
+#ifdef WITH_EXTENDED_CW
+			&& (cfg.dvbapi_extended_cw_api >= 1)
+#endif
+		);
+
 	memset(null_cw, 0, cw_length);
 	memset(&ca_descr, 0, sizeof(ca_descr));
 	memset(&ca_descr_mode, 0, sizeof(ca_descr_mode));
@@ -7354,15 +7421,15 @@ void dvbapi_write_cw(int32_t demux_id, int32_t pid, int32_t stream_id, uint8_t *
 				return; // return on no index!
 			}
 
-#if defined WITH_COOLAPI || defined WITH_COOLAPI2
-			ca_descr.index = idx;
-			ca_descr.parity = n;
-
 			// just to make the compiler happy (-Wunused-parameter)
 			// (better move the coolapi code to a separate function)
 			ca_descr_mode.cipher_mode = cipher_mode;
 			ca_descr_data.data = iv;
 			ca_descr_data.length = iv_length;
+
+#if defined WITH_COOLAPI || defined WITH_COOLAPI2
+			ca_descr.index = idx;
+			ca_descr.parity = n;
 
 			memcpy(demux[demux_id].last_cw[stream_id][n], cw + (n * 8), 8);
 			memcpy(ca_descr.cw, cw + (n * 8), 8);
@@ -7440,14 +7507,14 @@ void dvbapi_write_cw(int32_t demux_id, int32_t pid, int32_t stream_id, uint8_t *
 						demux_id, (n == 1 ? "even" : "odd"), newcw, lastcw);
 
 					cs_log_dbg(D_DVBAPI, "Demuxer %d write cw%d index: %d (ca%d)", demux_id, n, ca_descr.index, i);
-
+#ifdef WITH_EXTENDED_CW
 					if(cfg.dvbapi_extended_cw_api == 1) // Set descrambler algorithm and mode
 					{
 						ca_descr_mode.index = usedidx;
 						ca_descr_mode.algo = algo;
 						ca_descr_mode.cipher_mode = cipher_mode;
 
-						if(cfg.dvbapi_boxtype == BOXTYPE_PC || cfg.dvbapi_boxtype == BOXTYPE_PC_NODMX)
+						if((cfg.dvbapi_boxtype == BOXTYPE_PC || cfg.dvbapi_boxtype == BOXTYPE_PC_NODMX) || ca_soft_csa[demux_id])
 						{
 							dvbapi_net_send(DVBAPI_CA_SET_DESCR_MODE, demux[demux_id].socket_fd, msgid, demux_id, -1 /*unused*/,
 									(uint8_t *) &ca_descr_mode, NULL, NULL, demux[demux_id].client_proto_version);
@@ -7476,7 +7543,7 @@ void dvbapi_write_cw(int32_t demux_id, int32_t pid, int32_t stream_id, uint8_t *
 						ca_descr_data.data = iv;
 						ca_descr_data.length = iv_length;
 
-						if(cfg.dvbapi_boxtype == BOXTYPE_PC || cfg.dvbapi_boxtype == BOXTYPE_PC_NODMX)
+						if((cfg.dvbapi_boxtype == BOXTYPE_PC || cfg.dvbapi_boxtype == BOXTYPE_PC_NODMX) || ca_soft_csa[demux_id])
 						{
 							dvbapi_net_send(DVBAPI_CA_SET_DESCR_DATA, demux[demux_id].socket_fd, msgid, demux_id, -1 /*unused*/,
 									(uint8_t *) &ca_descr_data, NULL, NULL, demux[demux_id].client_proto_version);
@@ -7496,7 +7563,7 @@ void dvbapi_write_cw(int32_t demux_id, int32_t pid, int32_t stream_id, uint8_t *
 						ca_descr_data.length = cw_length;
 						ca_descr_data.parity = n;
 
-						if(cfg.dvbapi_boxtype == BOXTYPE_PC || cfg.dvbapi_boxtype == BOXTYPE_PC_NODMX)
+						if((cfg.dvbapi_boxtype == BOXTYPE_PC || cfg.dvbapi_boxtype == BOXTYPE_PC_NODMX) || ca_soft_csa[demux_id])
 						{
 							dvbapi_net_send(DVBAPI_CA_SET_DESCR_DATA, demux[demux_id].socket_fd, msgid, demux_id, -1 /*unused*/,
 									(uint8_t *) &ca_descr_data, NULL, NULL, demux[demux_id].client_proto_version);
@@ -7510,8 +7577,9 @@ void dvbapi_write_cw(int32_t demux_id, int32_t pid, int32_t stream_id, uint8_t *
 						}
 					}
 					else // Send 8 byte CW for DVB-CSA or DES
+#endif
 					{
-						if(cfg.dvbapi_boxtype == BOXTYPE_PC || cfg.dvbapi_boxtype == BOXTYPE_PC_NODMX)
+						if ((cfg.dvbapi_boxtype == BOXTYPE_PC || cfg.dvbapi_boxtype == BOXTYPE_PC_NODMX) || ca_soft_csa[demux_id])
 						{
 							dvbapi_net_send(DVBAPI_CA_SET_DESCR, demux[demux_id].socket_fd, msgid, demux_id, -1 /*unused*/,
 									(uint8_t *) &ca_descr, NULL, NULL, demux[demux_id].client_proto_version);
@@ -7559,6 +7627,9 @@ void delayer(ECM_REQUEST *er, uint32_t delay)
 void dvbapi_send_dcw(struct s_client *client, ECM_REQUEST *er)
 {
 	int32_t i, j, k, handled = 0;
+#ifdef MODULE_STREAMRELAY
+	uint8_t null_cw8[8] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+#endif
 	for(i = 0; i < MAX_DEMUX; i++)
 	{
 		uint32_t nocw_write = 0; // 0 = write cw, 1 = dont write cw to hardware demuxer
@@ -7903,12 +7974,25 @@ void dvbapi_send_dcw(struct s_client *client, ECM_REQUEST *er)
 
 		delayer(er, delay);
 
-#ifdef WITH_EMU
+#ifdef MODULE_STREAMRELAY
 		bool set_dvbapi_cw = true;
-		if(chk_ctab_ex(er->caid, &cfg.emu_stream_relay_ctab) && cfg.emu_stream_relay_enabled)
+		if((cfg.stream_relay_ctab.ctnum == 0 || chk_ctab_ex(er->caid, &cfg.stream_relay_ctab)) && cfg.stream_relay_enabled)
 		{
-			// streamserver set cw
-			set_dvbapi_cw = !stream_write_cw(er);
+			bool sr_handled = stream_write_cw(er);
+
+			if(demux[i].srvtype >= 0 && !(demux[i].srvtype & 0x180))
+			{
+				// E2 sent service type mask without streamrelay bits (type 7/8),
+				// so this is a live-TV/softcsa service. Always send CW via dvbapi,
+				// even if a dying streamrelay client still consumed it.
+				set_dvbapi_cw = true;
+			}
+			else
+			{
+				// No service type mask (old E2) or streamrelay bits set:
+				// preserve original behavior - let stream_write_cw() decide.
+				set_dvbapi_cw = !sr_handled;
+			}
 		}
 		if (set_dvbapi_cw)
 #endif
@@ -7980,6 +8064,14 @@ void dvbapi_send_dcw(struct s_client *client, ECM_REQUEST *er)
 					{
 						dvbapi_write_cw(i, j, 0, er->cw_ex.session_word, 16, er->cw_ex.data, 16, er->cw_ex.algo, er->cw_ex.algo_mode, er->msgid);
 					}
+					else if(er->cw_ex.algo == CW_ALGO_CSA)
+					{
+						if(select_csa_alt(er))
+						{
+							er->cw_ex.algo = CW_ALGO_CSA_ALT;
+						}
+						dvbapi_write_cw(i, j, 0, er->cw, 8, NULL, 0, er->cw_ex.algo, er->cw_ex.algo_mode, er->msgid);
+					}
 					else
 					{
 						dvbapi_write_cw(i, j, 0, er->cw, 8, NULL, 0, er->cw_ex.algo, er->cw_ex.algo_mode, er->msgid);
@@ -7993,16 +8085,32 @@ void dvbapi_send_dcw(struct s_client *client, ECM_REQUEST *er)
 			}
 		}
 
+#ifdef MODULE_STREAMRELAY
+#ifdef WITH_EXTENDED_CW
+		if(!(set_dvbapi_cw || er->cw_ex.algo == CA_ALGO_AES128))
+#else
+		if(!(set_dvbapi_cw))
+#endif
+		{
+			if(memcmp(er->cw, null_cw8, 8) != 0)
+			{
+				memcpy(demux[i].last_cw[0][0], er->cw, 8);
+			}
+			else
+			{
+				memcpy(demux[i].last_cw[0][1], er->cw + 8, 8);
+			}
+		}
+#endif
+
 		// reset idle-Time
 		client->last = time((time_t *)0); // ********* TO BE FIXED LATER ON ******
 
-		if((cfg.dvbapi_listenport || cfg.dvbapi_boxtype == BOXTYPE_PC_NODMX) && demux[i].client_proto_version >= 2)
+		if((dvbapi_listenport_active || cfg.dvbapi_boxtype == BOXTYPE_PC_NODMX) || ca_soft_csa[i])
 		{
-			dvbapi_net_send(DVBAPI_ECM_INFO, demux[i].socket_fd, 0, i, 0, NULL, client, er, demux[i].client_proto_version);
+			dvbapi_net_send(DVBAPI_ECM_INFO, demux[i].socket_fd, er->msgid, i, 0, NULL, client, er, demux[i].client_proto_version);
 		}
-#ifndef __CYGWIN__
-		else if(!cfg.dvbapi_listenport && cfg.dvbapi_boxtype != BOXTYPE_PC_NODMX)
-#endif
+
 		if(cfg.dvbapi_ecminfo_file != 0 && cfg.dvbapi_boxtype != BOXTYPE_SAMYGO)
 		{
 #ifdef WITH_EXTENDED_CW
@@ -8178,10 +8286,10 @@ void dvbapi_write_ecminfo_file(struct s_client *client, ECM_REQUEST *er, uint8_t
 								reader_name, from_name, from_port, proto_name);
 						}
 						else
-							{
-								fprintf(ecmtxt, "reader: %s\nfrom: %s - %s\nprotocol: %s\n",
-									reader_name, from_name, from_device, proto_name);
-							}
+						{
+							fprintf(ecmtxt, "reader: %s\nfrom: %s - %s\nprotocol: %s\n",
+								reader_name, from_name, from_device, proto_name);
+						}
 					}
 					break;
 
@@ -8202,8 +8310,16 @@ void dvbapi_write_ecminfo_file(struct s_client *client, ECM_REQUEST *er, uint8_t
 				case E_FOUND:
 					if(er->selected_reader)
 					{
-						fprintf(ecmtxt, "reader: %s\nfrom: %s:%d\nprotocol: %s\nhops: %d\n",
-							reader_name, from_name, from_port, proto_name, hops);
+						if(is_network_reader(er->selected_reader))
+						{
+							fprintf(ecmtxt, "reader: %s\nfrom: %s:%d\nprotocol: %s\nhops: %d\n",
+								reader_name, from_name, from_port, proto_name, hops);
+						}
+						else
+						{
+							fprintf(ecmtxt, "reader: %s\nfrom: %s - %s\nprotocol: %s\nhops: %d\n",
+								reader_name, from_name, from_device, proto_name, hops);
+						}
 					}
 					break;
 
@@ -8345,10 +8461,11 @@ int32_t dvbapi_set_section_filter(int32_t demux_id, ECM_REQUEST *er, int32_t n)
 	struct s_ecmpid *curpid = NULL;
 
 	int32_t pid = demux[demux_id].demux_fd[n].pidindex;
-	if(pid != -1)
+	if(pid == -1)
 	{
-		curpid = &demux[demux_id].ECMpids[pid];
+		return -1;
 	}
+	curpid = &demux[demux_id].ECMpids[pid];
 
 	if(curpid->table != er->ecm[0] && curpid->table != 0)
 	{
@@ -8506,7 +8623,7 @@ int32_t dvbapi_activate_section_filter(int32_t demux_id, int32_t num, int32_t fd
 				memcpy(sFP2.filter.filter, filter, 16);
 				memcpy(sFP2.filter.mask, mask, 16);
 
-				if(cfg.dvbapi_listenport || cfg.dvbapi_boxtype == BOXTYPE_PC_NODMX)
+				if(dvbapi_listenport_active || cfg.dvbapi_boxtype == BOXTYPE_PC_NODMX)
 				{
 					ret = dvbapi_net_send(DVBAPI_DMX_SET_FILTER,
 								demux[demux_id].socket_fd,
@@ -8768,23 +8885,26 @@ int8_t update_streampid_list(uint8_t cadevice, uint16_t pid, uint32_t idx, bool 
 			{
 				if((listitem->activeindexers & (1 << idx)) == (uint64_t) (1 << idx))
 				{
+#ifdef WITH_EXTENDED_CW
 					if(cfg.dvbapi_extended_cw_api == 2 && use_des != listitem->use_des)
 					{
 						listitem->use_des = use_des;
 						return FIRST_STREAMPID_INDEX;
 					}
+#endif
 					return FOUND_STREAMPID_INDEX; // match found
 				}
 				else
 				{
 					listitem->activeindexers |= (1 << idx); // ca + pid found but not this index -> add this index
 					cs_log_dbg(D_DVBAPI, "Added existing streampid %04X with new index %d to ca%d", pid, idx, cadevice);
-
+#ifdef WITH_EXTENDED_CW
 					if(cfg.dvbapi_extended_cw_api == 2 && use_des != listitem->use_des)
 					{
 						listitem->use_des = use_des;
 						return FIRST_STREAMPID_INDEX;
 					}
+#endif
 					return ADDED_STREAMPID_INDEX;
 				}
 			}

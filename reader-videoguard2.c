@@ -2,7 +2,6 @@
 #ifdef READER_VIDEOGUARD
 #include "cscrypt/md5.h"
 #include "cscrypt/des.h"
-#include "cscrypt/aes.h"
 #include "oscam-work.h"
 #include "reader-common.h"
 #include "reader-videoguard-common.h"
@@ -11,7 +10,7 @@
 static void do_post_dw_hash(struct s_reader *reader, uint8_t *cw, const uint8_t *ecm_header_data)
 {
 	int32_t i, ecmi, ecm_header_count;
-	uint8_t buffer[0x85]; // original 0x80 but with 0x7D mask applied +8 bytes cw it was still to small
+	uint8_t buffer[0x85]; // original 0x80 but with 0x7D mask applied +8 bytes cw it was still too small
 	uint8_t md5tmp[MD5_DIGEST_LENGTH];
 
 	static const uint16_t Hash3[] = { 0x0123, 0x4567, 0x89AB, 0xCDEF, 0xF861, 0xCB52 };
@@ -249,7 +248,6 @@ static void do_post_dw_hash(struct s_reader *reader, uint8_t *cw, const uint8_t 
 static void vg2_read_tiers(struct s_reader *reader)
 {
 	uint8_t cta_res[CTA_RES_LEN];
-	struct videoguard_data *csystem_data = reader->csystem_data;
 
 	if(reader->readtiers == 1)
 	{
@@ -291,13 +289,13 @@ static void vg2_read_tiers(struct s_reader *reader)
 					memset(&timeinfo, 0, sizeof(struct tm));
 					time_t start_t = 0, end_t;
 
-					if(cta_res[1] > 0x23)
+					if(cta_res[1] > 0x24)
 					{
-						rev_date_calc_tm(&cta_res[38], &timeinfo, csystem_data->card_baseyear);
+						rev_startdate_calc_tm(&cta_res[38], &timeinfo, reader->card_startdate_basemonth, reader->card_startdate_baseyear);
 						start_t = mktime(&timeinfo);
 					}
 
-					rev_date_calc_tm(&cta_res[34], &timeinfo, csystem_data->card_baseyear);
+					rev_expiredate_calc_tm(&cta_res[34], &timeinfo, reader->card_expiredate_basemonth, reader->card_expiredate_baseyear);
 					end_t = mktime(&timeinfo);
 
 					for(word = 0; word < 32; word += 2)
@@ -373,7 +371,11 @@ static void vg2_read_tiers(struct s_reader *reader)
 
 		// some cards start real tiers info in middle of tier info
 		// and have blank tiers between old tiers and real tiers eg 09AC
-		int32_t starttier = csystem_data->card_tierstart;
+		int32_t starttier = 0;
+		if(reader->caid == 0x09AC || reader->caid == 0x0910 || reader->caid == 0x0913 || reader->caid == 0x09C1)
+		{
+			starttier = 50;
+		}
 		bool stopemptytier = 1;
 		if(!starttier)
 		{
@@ -425,7 +427,7 @@ static void vg2_read_tiers(struct s_reader *reader)
 				// add entitlements to list
 				struct tm timeinfo;
 				memset(&timeinfo, 0, sizeof(struct tm));
-				rev_date_calc_tm(&cta_res[4], &timeinfo, csystem_data->card_baseyear);
+				rev_expiredate_calc_tm(&cta_res[4], &timeinfo, reader->card_expiredate_basemonth, reader->card_expiredate_baseyear);
 				cs_add_entitlement(reader, reader->caid, b2ll(4, reader->prid[0]), tier_id, 0, 0, mktime(&timeinfo), 4, 1);
 
 				if(!stopemptytier)
@@ -633,10 +635,8 @@ static int32_t videoguard2_card_init(struct s_reader *reader, ATR *newatr)
 	get_hist;
 	if((hist_size < 7) || (hist[1] != 0xB0) || (hist[4] != 0xFF) || (hist[5] != 0x4A) || (hist[6] != 0x50))
 	{
-		rdr_log_dbg(reader, D_READER, "failed history check");
 		return ERROR;
 	}
-	rdr_log_dbg(reader, D_READER, "passed history check");
 
 	get_atr;
 	def_resp;
@@ -647,18 +647,14 @@ static int32_t videoguard2_card_init(struct s_reader *reader, ATR *newatr)
 	}
 	struct videoguard_data *csystem_data = reader->csystem_data;
 
-	// set information on the card stored in reader-videoguard-common.c
-	set_known_card_info(reader, atr, &atr_size);
-
-	if((reader->ndsversion != NDS2) && (((csystem_data->card_system_version != NDS2)
-		&& (csystem_data->card_system_version != NDSUNKNOWN)) || (reader->ndsversion != NDSAUTO)))
+	if((reader->ndsversion != NDS2) && (reader->ndsversion != NDSAUTO))
 	{
 		/* known ATR and not NDS2
 		   or known NDS2 ATR and forced to another NDS version */
 		return ERROR;
 	}
 
-	rdr_log_dbg(reader, D_READER, "type: %s, baseyear: %i", csystem_data->card_desc, csystem_data->card_baseyear);
+	rdr_log_dbg(reader, D_READER, "type: VideoGuard2 Card, startdate baseyear: %i, startdate basemonth: %i, expiredate basemonth: %i, expiredate baseyear: %i", reader->card_startdate_basemonth, reader->card_startdate_baseyear, reader->card_expiredate_basemonth, reader->card_expiredate_baseyear);
 	if(reader->ndsversion == NDS2)
 	{
 		rdr_log_dbg(reader, D_READER, "forced to NDS2");
@@ -894,17 +890,6 @@ static int32_t videoguard2_card_init(struct s_reader *reader, ATR *newatr)
 		return ERROR;
 	}
 
-	int d37423_ok = 0;
-	static const uint8_t ins7403[5] = { 0xD0, 0x74, 0x03, 0x00, 0x00 }; // taken from v13 boot log
-	if(do_cmd(reader, ins7403, NULL, NULL, cta_res) < 0)
-	{
-		rdr_log(reader, "classD0 ins7403: failed");
-	}
-	else
-	{
-		d37423_ok = (cta_res[2] >> 5) & 1;
-	}
-
 	if(reader->ins7E11[0x01]) // the position of the ins7E is taken from v13 log
 	{
 		uint8_t ins742b[5] = { 0xD0, 0x74, 0x2b, 0x00, 0x00 };
@@ -1054,6 +1039,17 @@ static int32_t videoguard2_card_init(struct s_reader *reader, ATR *newatr)
 		return ERROR;
 	}
 
+	int d37423_ok = 0;
+	static const uint8_t ins7403[5] = { 0xD1, 0x74, 0x03, 0x00, 0x00 }; // taken from v13 boot log
+	if(do_cmd(reader, ins7403, NULL, NULL, cta_res) < 0)
+	{
+		rdr_log(reader, "classD1 ins7403: failed");
+	}
+	else
+	{
+		d37423_ok = (cta_res[2] >> 5) & 1;
+	}
+
 	// new ins74 present at boot
 	if(d37423_ok) // from ins7403 answer
 	{
@@ -1063,19 +1059,19 @@ static int32_t videoguard2_card_init(struct s_reader *reader, ATR *newatr)
 			rdr_log(reader, "classD1 ins7423: failed");
 		}
 	}
-/*
-	static const uint8_t ins742A[5] = { 0xD1, 0x74, 0x2A, 0x00, 0x00 };
+
+	static const uint8_t ins742A[5] = { 0xD0, 0x74, 0x2A, 0x00, 0x00 };
 	if(do_cmd(reader, ins742A, NULL, NULL, cta_res) < 0)
 	{
-		rdr_log(reader, "classD1 ins742A: failed");
+		rdr_log(reader, "classD0 ins742A: failed");
 	}
 
-	static const uint8_t ins741C[5] = { 0xD1, 0x74, 0x1C, 0x00, 0x00 };
-	if(do_cmd(reader, ins741C, NULL, NULL, cta_res) < 0)
+	static const uint8_t ins741B[5] = { 0xD1, 0x74, 0x1B, 0x00, 0x00 };
+	if(do_cmd(reader, ins741B, NULL, NULL, cta_res) < 0)
 	{
-		rdr_log(reader, "classD1 ins741C: failed");
+		rdr_log(reader, "classD1 ins741B: failed");
 	}
-*/
+
 	static const uint8_t ins4Ca[5] = { 0xD1, 0x4C, 0x00, 0x00, 0x00 };
 
 	payload4C[4] = 0x83;
@@ -1099,19 +1095,31 @@ static int32_t videoguard2_card_init(struct s_reader *reader, ATR *newatr)
 		}
 	}
 
-	// get PIN settings
-	static const uint8_t ins7411[5] = { 0xD1, 0x74, 0x11, 0x00, 0x00 };
-	uint8_t payload2e4[4];
-	if(do_cmd(reader, ins7411, NULL, NULL, cta_res) < 0)
+	if(reader->ins42[0x25])
 	{
-		rdr_log(reader, "classD1 ins7411: unable to get PIN");
+		static const uint8_t ins42[5] = { 0xD1, 0x42, 0x00, 0x00, 0x25 };
+		l = do_cmd(reader, ins42, reader->ins42, NULL, cta_res);
+		if(l < 0 || !status_ok(cta_res))
+		{
+			rdr_log(reader, "classD1 ins42: failed");
+			return ERROR;
+		}
+	}
+
+	// get PIN settings
+	static const uint8_t ins7411[5] = { 0xD3, 0x74, 0x11, 0x00, 0x00 };
+	uint8_t payload2e4[4];
+	uint8_t rbuff[264];
+	if(do_cmd(reader, ins7411, NULL, rbuff, cta_res) < 0)
+	{
+		rdr_log(reader, "classD3 ins7411: unable to get PIN");
 		return ERROR;
 	}
 	else
 	{
 		memset(payload2e4, 0, 4);
-		memcpy(payload2e4, cta_res + 2, 4);
-		reader->VgPin = (cta_res[4] << 8) + cta_res[5];
+		memcpy(payload2e4, rbuff + 7, 4);
+		reader->VgPin = (rbuff[9] << 8) + rbuff[10];
 		rdr_log(reader, "Pincode read: %04hu", reader->VgPin);
 	}
 
@@ -1157,19 +1165,16 @@ static int32_t videoguard2_card_init(struct s_reader *reader, ATR *newatr)
 	}
 
 	// fix for 09ac cards
-	uint8_t dimeno_magic[0x10] = { 0xF9, 0xFB, 0xCD, 0x5A, 0x76, 0xB5, 0xC4, 0x5C,
-								   0xC8, 0x2E, 0x1D, 0xE1, 0xCC, 0x5B, 0x6B, 0x02 };
-
+	uint8_t dimeno_magic[0x10] = { 0xF9, 0xFB, 0xCD, 0x5A, 0x76, 0xB5, 0xC4, 0x5C, 0xC8, 0x2E, 0x1D, 0xE1, 0xCC, 0x5B, 0x6B, 0x02 };
 	int32_t a;
 	for(a = 0; a < 4; a++)
 	{
 		dimeno_magic[a] = dimeno_magic[a] ^ boxID[a];
 	}
-
 	AES_set_decrypt_key(dimeno_magic, 128, &(csystem_data->astrokey));
 
-	rdr_log(reader, "type: %s, caid: %04X", csystem_data->card_desc, reader->caid);
-	rdr_log_sensitive(reader, "serial: {%02X%02X%02X%02X}, BoxID: {%02X%02X%02X%02X}, baseyear: %i",
+	rdr_log(reader, "type: VideoGuard2 Card, caid: %04X", reader->caid);
+	rdr_log_sensitive(reader, "serial: {%02X%02X%02X%02X}, BoxID: {%02X%02X%02X%02X}, base tiers start date: %i/%i, base tiers expiration date: %i/%i",
 		reader->hexserial[2],
 		reader->hexserial[3],
 		reader->hexserial[4],
@@ -1178,7 +1183,10 @@ static int32_t videoguard2_card_init(struct s_reader *reader, ATR *newatr)
 		boxID[1],
 		boxID[2],
 		boxID[3],
-		csystem_data->card_baseyear);
+		reader->card_startdate_basemonth,
+		reader->card_startdate_baseyear,
+		reader->card_expiredate_basemonth,
+		reader->card_expiredate_baseyear);
 
 	rdr_log(reader, "ready for requests");
 
@@ -1273,7 +1281,7 @@ static int32_t videoguard2_do_ecm(struct s_reader *reader, const ECM_REQUEST *er
 						memcpy(buff_55, t_body, 1 );
 						break;
 
-					case 0x56: // tag data for aes 
+					case 0x56: // tag data for aes
 						memcpy(buff_56, t_body, 8);
 						break;
 
@@ -1310,7 +1318,7 @@ static int32_t videoguard2_do_ecm(struct s_reader *reader, const ECM_REQUEST *er
 					rdr_log(reader, "classD3 ins54: no cw --> Card isn't active");
 					test_0F = 0;
 				}
-				else // These Messages are only nessensary if the Card is active
+				else // These Messages are only necessary if the Card is active
 				{
 					if((buff_0F[1] >> 4) & 1) // case 0f_0x xx 10 xx xx xx xx
 					{
@@ -1357,22 +1365,22 @@ static int32_t videoguard2_do_ecm(struct s_reader *reader, const ECM_REQUEST *er
 			// copy cw1 in place
 			memcpy(ea->cw + 0, rbuff + 5, 8);
 
+			//case 55_01 xx where bit3==1, bit2==0, bit1==0, and bit0==1, ins7e and CW-Overcrypt may not required
+			if(((buff_55[0] >> 3) & 1) && (~((buff_55[0] >> 2) & 1)) && (~((buff_55[0] >> 1) & 1)) && (buff_55[0] & 1))
+			{
+				rdr_log_dbg(reader, D_READER, "classD3 ins54: Tag55_01 = %02X, ins7e and CW-overcrypt may not required", buff_55[0]);
+			}
+
 			// case 55_01 xx where bit0==1, CW is crypted
 			if(buff_55[0] & 1)
 			{
-				if((buff_55[0] >> 3) & 1) //case 55_01 xx where bit3==1, CW-Overcrypt may not required
-				{
-					rdr_log_dbg(reader, D_READER, "classD3 ins54: Tag55_01 = %02X, CW-overcrypt may not required", buff_55[0]);
-				}
 				if(~((buff_55[0] >> 2) & 1)) //case 55_01 xx where bit2==0
 				{
 					if((buff_55[0] >> 1) & 1) //case 55_01 xx where bit1==1, unique Pairing
 					{
 						rdr_log_dbg(reader, D_READER, "classD3 ins54: CW is crypted, trying to decrypt unique pairing mode 0x%02X", buff_55[0]);
-						if((buff_56[0]|buff_56[1]|buff_56[2]|buff_56[3]|buff_56[4]|buff_56[5]|buff_56[6]|buff_56[7]) != 0) { //when 56_08 is non-zero use AES (mini-patch by para)
-							rdr_log_dbg(reader, D_READER, "crypted CW is: %02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X",
-								    	ea->cw[0], ea->cw[1], ea->cw[2], ea->cw[3], ea->cw[4], ea->cw[5], ea->cw[6], ea->cw[7],
-									buff_56[0], buff_56[1], buff_56[2], buff_56[3], buff_56[4], buff_56[5], buff_56[6], buff_56[7]);
+						if((buff_56[0]|buff_56[1]|buff_56[2]|buff_56[3]|buff_56[4]|buff_56[5]|buff_56[6]|buff_56[7]) != 0) { //when 56_08 is non-zero use AES
+							rdr_log_dbg(reader, D_READER, "encrypted AES buffer is: %02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X", ea->cw[0], ea->cw[1], ea->cw[2], ea->cw[3], ea->cw[4], ea->cw[5], ea->cw[6], ea->cw[7], buff_56[0], buff_56[1], buff_56[2], buff_56[3], buff_56[4], buff_56[5], buff_56[6], buff_56[7]);
 							uint8_t aesbuf[0x10];
 							uint8_t keybuf[0x10];
 							AES_KEY aeskey;
@@ -1380,12 +1388,14 @@ static int32_t videoguard2_do_ecm(struct s_reader *reader, const ECM_REQUEST *er
 							memcpy(aesbuf + 8, buff_56, 8);
 							memcpy(keybuf, &(reader->k1_unique), 16);
 							if(reader->k1_unique[16] == 0x10) {
-								rdr_log_dbg(reader, D_READER, "use k1(AES) for CW decryption in unique pairing mode");
+								rdr_log_dbg(reader, D_READER, "use k1(AES) for AES buffer decryption in unique pairing mode");
 								AES_set_decrypt_key(keybuf, 128, &aeskey);
 								AES_decrypt(aesbuf, aesbuf, &aeskey);
-								rdr_log_dbg(reader, D_READER, "decrypted CW is: %02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X",
-										aesbuf[0], aesbuf[1], aesbuf[2], aesbuf[3], aesbuf[4], aesbuf[5], aesbuf[6], aesbuf[7],
-										aesbuf[8], aesbuf[9], aesbuf[10], aesbuf[11], aesbuf[12], aesbuf[13], aesbuf[14], aesbuf[15]);
+								if(er->ecm[0] & 1){ //log decrypted CW
+									rdr_log_dbg(reader, D_READER, "decrypted CW is: %02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X", aesbuf[8], aesbuf[9], aesbuf[10], aesbuf[11], aesbuf[12], aesbuf[13], aesbuf[14], aesbuf[15], aesbuf[0], aesbuf[1], aesbuf[2], aesbuf[3], aesbuf[4], aesbuf[5], aesbuf[6], aesbuf[7]);
+								} else {
+									rdr_log_dbg(reader, D_READER, "decrypted CW is: %02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X", aesbuf[0], aesbuf[1], aesbuf[2], aesbuf[3], aesbuf[4], aesbuf[5], aesbuf[6], aesbuf[7], aesbuf[8], aesbuf[9], aesbuf[10], aesbuf[11], aesbuf[12], aesbuf[13], aesbuf[14], aesbuf[15]);
+								}
 								memcpy(ea->cw + 0, aesbuf, 8);
 							}
 							else {
@@ -1427,9 +1437,7 @@ static int32_t videoguard2_do_ecm(struct s_reader *reader, const ECM_REQUEST *er
 					{
 						rdr_log_dbg(reader, D_READER, "classD3 ins54: CW is crypted, trying to decrypt generic pairing mode 0x%02X", buff_55[0]);
 						if((buff_56[0]|buff_56[1]|buff_56[2]|buff_56[3]|buff_56[4]|buff_56[5]|buff_56[6]|buff_56[7]) != 0) { //when 56_08 is non-zero use AES
-							rdr_log_dbg(reader, D_READER, "crypted CW is: %02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X",
-									ea->cw[0], ea->cw[1], ea->cw[2], ea->cw[3], ea->cw[4], ea->cw[5], ea->cw[6], ea->cw[7],
-									buff_56[0], buff_56[1], buff_56[2], buff_56[3], buff_56[4], buff_56[5], buff_56[6], buff_56[7]);
+							rdr_log_dbg(reader, D_READER, "encrypted AES buffer is: %02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X", ea->cw[0], ea->cw[1], ea->cw[2], ea->cw[3], ea->cw[4], ea->cw[5], ea->cw[6], ea->cw[7], buff_56[0], buff_56[1], buff_56[2], buff_56[3], buff_56[4], buff_56[5], buff_56[6], buff_56[7]);
 							uint8_t aesbuf[0x10];
 							uint8_t keybuf[0x10];
 							AES_KEY aeskey;
@@ -1437,16 +1445,18 @@ static int32_t videoguard2_do_ecm(struct s_reader *reader, const ECM_REQUEST *er
 							memcpy(aesbuf + 8, buff_56, 8);
 							memcpy(keybuf, &(reader->k1_generic), 16);
 							if(reader->k1_generic[16] == 0x10) {
-								rdr_log_dbg(reader, D_READER, "use k1(AES) for CW decryption in generic pairing mode");
+								rdr_log_dbg(reader, D_READER, "use k1(AES) for AES buffer decryption in generic pairing mode");
 								AES_set_decrypt_key(keybuf, 128, &aeskey);
 								AES_decrypt(aesbuf, aesbuf, &aeskey);
-								rdr_log_dbg(reader, D_READER, "decrypted CW is: %02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X",
-										aesbuf[0], aesbuf[1], aesbuf[2], aesbuf[3], aesbuf[4], aesbuf[5], aesbuf[6], aesbuf[7],
-										aesbuf[8], aesbuf[9], aesbuf[10], aesbuf[11], aesbuf[12], aesbuf[13], aesbuf[14], aesbuf[15]);
+								if(er->ecm[0] & 1){ //log decrypted CW
+									rdr_log_dbg(reader, D_READER, "decrypted CW is: %02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X", aesbuf[8], aesbuf[9], aesbuf[10], aesbuf[11], aesbuf[12], aesbuf[13], aesbuf[14], aesbuf[15], aesbuf[0], aesbuf[1], aesbuf[2], aesbuf[3], aesbuf[4], aesbuf[5], aesbuf[6], aesbuf[7]);
+								} else {
+									rdr_log_dbg(reader, D_READER, "decrypted CW is: %02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X", aesbuf[0], aesbuf[1], aesbuf[2], aesbuf[3], aesbuf[4], aesbuf[5], aesbuf[6], aesbuf[7], aesbuf[8], aesbuf[9], aesbuf[10], aesbuf[11], aesbuf[12], aesbuf[13], aesbuf[14], aesbuf[15]);
+								}
 								memcpy(ea->cw + 0, aesbuf, 8);
 							}
 							else {
-								rdr_log_dbg(reader, D_READER, "k1 for generic pairing mode is not set");
+								rdr_log_dbg(reader, D_READER, "k1 for generic pairing mode is not set correctly");
 								return ERROR;
 							}
 						}
@@ -1481,7 +1491,7 @@ static int32_t videoguard2_do_ecm(struct s_reader *reader, const ECM_REQUEST *er
 						}
 					}
 				}
-				else //unknown pairing mode 
+				else //unknown pairing mode
 				{
 					rdr_log_dbg(reader, D_READER, "classD3 ins54: CW is crypted, unknown pairing mode 0x%02X", buff_55[0]);
 					if(er->ecm[0] & 1){ //log crypted CW
@@ -1496,11 +1506,19 @@ static int32_t videoguard2_do_ecm(struct s_reader *reader, const ECM_REQUEST *er
 			// case 55_01 xx where bit2==1, old dimeno_PostProcess_Decrypt(reader, rbuff, ea->cw);
 			if((buff_55[0] >> 2) & 1)
 			{
-				uint8_t buffer[0x10];
-				memcpy(buffer, rbuff + 5, 8);
-				memcpy(buffer + 8, buff_56, 8);
-				AES_decrypt(buffer, buffer, &(csystem_data->astrokey));
-				memcpy(ea->cw + 0, buffer, 8); // copy calculated CW in right place
+				rdr_log_dbg(reader, D_READER, "classD3 ins54: CW is crypted, trying to decrypt AES boxkey mode 0x%02X", buff_55[0]);
+				rdr_log_dbg(reader, D_READER, "encrypted AES buffer is: %02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X", ea->cw[0], ea->cw[1], ea->cw[2], ea->cw[3], ea->cw[4], ea->cw[5], ea->cw[6], ea->cw[7], buff_56[0], buff_56[1], buff_56[2], buff_56[3], buff_56[4], buff_56[5], buff_56[6], buff_56[7]);
+				uint8_t aesbuf[0x10];
+				memcpy(aesbuf, rbuff + 5, 8);
+				memcpy(aesbuf + 8, buff_56, 8);
+				rdr_log_dbg(reader, D_READER, "use dimeno magic for AES buffer decryption");
+				AES_decrypt(aesbuf, aesbuf, &(csystem_data->astrokey));
+				if(er->ecm[0] & 1){ //log decrypted CW
+					rdr_log_dbg(reader, D_READER, "decrypted CW is: %02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X", aesbuf[8], aesbuf[9], aesbuf[10], aesbuf[11], aesbuf[12], aesbuf[13], aesbuf[14], aesbuf[15], aesbuf[0], aesbuf[1], aesbuf[2], aesbuf[3], aesbuf[4], aesbuf[5], aesbuf[6], aesbuf[7]);
+				} else {
+					rdr_log_dbg(reader, D_READER, "decrypted CW is: %02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X", aesbuf[0], aesbuf[1], aesbuf[2], aesbuf[3], aesbuf[4], aesbuf[5], aesbuf[6], aesbuf[7], aesbuf[8], aesbuf[9], aesbuf[10], aesbuf[11], aesbuf[12], aesbuf[13], aesbuf[14], aesbuf[15]);
+				}
+				memcpy(ea->cw + 0, aesbuf, 8); // copy calculated CW in right place
 			}
 
 			if(new_len != lenECMpart2)
@@ -1557,12 +1575,16 @@ static int32_t videoguard2_do_emm(struct s_reader *reader, EMM_PACKET *ep)
 	return videoguard_do_emm(reader, ep, 0xD1, vg2_read_tiers, do_cmd);
 }
 
+static int32_t videoguard2_do_rawcmd(struct s_reader *reader, CMD_PACKET *cp)
+{
+	return videoguard_do_rawcmd(reader, cp);
+}
+
 static int32_t videoguard2_card_info(struct s_reader *reader)
 {
 	// info is displayed in init, or when processing info
-	struct videoguard_data *csystem_data = reader->csystem_data;
 	rdr_log(reader, "card detected");
-	rdr_log(reader, "type: %s", csystem_data->card_desc);
+	rdr_log(reader, "type: VideoGuard2 Card");
 
 	if(reader->ins7e11_fast_reset != 1)
 	{
@@ -1585,6 +1607,7 @@ const struct s_cardsystem reader_videoguard2 =
 	.desc           = "videoguard2",
 	.caids          = (uint16_t[]){ 0x09, 0 },
 	.do_emm         = videoguard2_do_emm,
+	.do_rawcmd      = videoguard2_do_rawcmd,
 	.do_ecm         = videoguard2_do_ecm,
 	.card_info      = videoguard2_card_info,
 	.card_init      = videoguard2_card_init,

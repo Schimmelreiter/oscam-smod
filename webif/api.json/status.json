@@ -1,5 +1,5 @@
 ##TPLJSONHEADER##
-	"status": { 
+	"status": {
 	"ucs":"##UCS##",
 	"uca":"##UCA##",
 	"ucac":"##UCAC##",
@@ -15,7 +15,5 @@
 	"pcc":"##PCC##",
 	"pca":"##PCA##",
 	"pco":"##PCO##",
-	"client":[
-	                          ##JSONSTATUSBITS##
-								]}
+	"client":[##JSONSTATUSBITS##]}
 ##TPLJSONFOOTER##

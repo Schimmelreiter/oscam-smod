@@ -38,10 +38,14 @@ static void reader_nullcard(struct s_reader *reader)
 	memset(reader->hexserial, 0, sizeof(reader->hexserial));
 	memset(reader->prid, 0xFF, sizeof(reader->prid));
 	memset(reader->sa, 0, sizeof(reader->sa));
+#if defined(READER_NAGRA) || defined(READER_NAGRA_MERLIN)
+	memset(reader->emm82u, 0, sizeof(reader->emm82u));
 	memset(reader->emm84, 0, sizeof(reader->emm84));
+	memset(reader->emm84s, 0, sizeof(reader->emm84s));
 	memset(reader->emm83s, 0, sizeof(reader->emm83s));
 	memset(reader->emm83u, 0, sizeof(reader->emm83u));
 	memset(reader->emm87, 0, sizeof(reader->emm87));
+#endif
 	reader->caid = 0;
 	reader->nprov = 0;
 	cs_clear_entitlement(reader);
@@ -213,6 +217,7 @@ void cardreader_do_reset(struct s_reader *reader)
 			uint16_t y;
 			uint16_t deprecated;
 
+			reader->resetalways = 0;
 			if (reader->typ == R_SMART && reader->smartdev_found >= 4) y = 2; else y = 2;
 			//rdr_log(reader, "the restart atempts in deprecated is %u", y);
 
@@ -226,6 +231,14 @@ void cardreader_do_reset(struct s_reader *reader)
 
 				if(!deprecated)
 					{ rdr_log(reader, "Normal mode failed, reverting to Deprecated Mode"); }
+			}
+			//try reset reader before each command
+			if (!ret)
+			{
+				rdr_log(reader, "Try reset reader before each command");
+				reader->resetalways = 1;
+				if(!reader_activate_card(reader, &atr, reader->deprecated)) { break; }
+				ret = reader_get_cardsystem(reader, &atr);
 			}
 		}
 
@@ -358,9 +371,6 @@ bool cardreader_init(struct s_reader *reader)
 	{
 		if(reader->typ == R_INTERNAL)
 		{
-			if(boxtype_is("dm8000") || boxtype_is("dm800") || boxtype_is("dm800se"))
-				{reader->cardmhz = 2700;}
-
 			if(boxtype_is("dm500") || boxtype_is("dm600pvr"))
 				{reader->cardmhz = 3150;}
 
@@ -368,7 +378,30 @@ bool cardreader_init(struct s_reader *reader)
 				{reader->cardmhz = 8300;}
 
 			if((!strncmp(boxtype_get(), "vu", 2 ))||(boxtype_is("ini-8000am")))
-				{reader->cardmhz = 2700; reader->mhz = 450;} // only one speed for vu+ and Atemio Nemesis due to usage of TDA8024
+				{reader->cardmhz = 2700; reader->mhz = 450;} // only one speed for VU+ and Atemio Nemesis due to usage of TDA8024
+		}
+
+		if(
+		reader->typ == R_INTERNAL && (
+		(strncmp(boxtype_get(), "dm500hdv2", 9) == 0) ||
+		(strncmp(boxtype_get(), "dm800sev2", 9) == 0) ||
+		(strncmp(boxtype_get(), "dm7020hd",  8) == 0) ||
+		(strncmp(boxtype_get(), "dm500hd",   7) == 0) ||
+		(strncmp(boxtype_get(), "dm800se",   7) == 0) ||
+		(strncmp(boxtype_get(), "dm7080",    6) == 0) ||
+		(strncmp(boxtype_get(), "dm8000",    6) == 0) ||
+		(strncmp(boxtype_get(), "dm520",     5) == 0) ||
+		(strncmp(boxtype_get(), "dm525",     5) == 0) ||
+		(strncmp(boxtype_get(), "dm800",     5) == 0) ||
+		(strncmp(boxtype_get(), "dm820",     5) == 0) ||
+		(strncmp(boxtype_get(), "dm900",     5) == 0) ||
+		(strncmp(boxtype_get(), "dm920",     5) == 0) ||
+		(strncmp(boxtype_get(), "one",       3) == 0) ||
+		(strncmp(boxtype_get(), "two",       3) == 0)) )
+		{
+			rdr_log(reader, "Dreambox %s found! set Internal Card-MHz = 2700", boxtype_get() );
+			reader->cardmhz = 2700;
+			return true;
 		}
 
 		if((reader->cardmhz > 2000) && (reader->typ != R_SMART))
@@ -512,6 +545,17 @@ int32_t cardreader_do_emm(struct s_reader *reader, EMM_PACKET *ep)
 	}
 
 	if(rc > 0) { cs_ftime(&reader->emm_last); } // last time emm written is now!
+	return (rc);
+}
+
+int32_t cardreader_do_rawcmd(struct s_reader *reader, CMD_PACKET *cp)
+{
+	int32_t rc;
+	rc = -9;  // means no dedicated support by csystem
+	if(reader->csystem_active && reader->csystem && reader->csystem->do_rawcmd)
+	{
+		rc = reader->csystem->do_rawcmd(reader, cp);
+	}
 	return (rc);
 }
 

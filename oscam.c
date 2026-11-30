@@ -16,13 +16,16 @@
 #include "module-dvbapi-mca.h"
 #include "module-dvbapi-chancache.h"
 #include "module-gbox-sms.h"
-#include "module-ird-guess.h"
 #include "module-lcd.h"
 #include "module-led.h"
 #include "module-stat.h"
 #include "module-webif.h"
 #include "module-webif-tpl.h"
+#ifdef WEBIF_WIKI
+#include "webif/pages_wiki.h"
+#endif
 #include "module-cw-cycle-check.h"
+#include "module-streamrelay.h"
 #include "oscam-chk.h"
 #include "oscam-cache.h"
 #include "oscam-client.h"
@@ -43,7 +46,6 @@
 
 #ifdef WITH_EMU
 	void add_emu_reader(void);
-	void stop_stream_server(void);
 #endif
 
 #ifdef WITH_SSL
@@ -74,6 +76,11 @@ static void ssl_init(void) { }
 static void ssl_done(void) { }
 #endif
 
+#ifdef WITH_SIGNING
+#include "oscam-signing.h"
+#endif
+
+extern char *config_ssl;
 extern char *config_mak;
 
 /*****************************************************************************
@@ -90,27 +97,19 @@ struct s_client *first_client = NULL; // Pointer to clients list, first client i
 struct s_reader *first_active_reader = NULL; // list of active readers (enable=1 deleted = 0)
 LLIST *configured_readers = NULL; // list of all (configured) readers
 
-uint16_t len4caid[256]; // table for guessing caid (by len)
 char cs_confdir[128];
 uint16_t cs_dblevel = 0; // Debug Level
 int32_t thread_pipe[2] = {0, 0};
 static int8_t cs_restart_mode = 1; // Restartmode: 0=off, no restart fork, 1=(default)restart fork, restart by webif, 2=like=1, but also restart on segfaults
-#ifdef WITH_UTF8
-uint8_t cs_http_use_utf8 = 1;
-#else
-uint8_t cs_http_use_utf8 = 0;
-#endif
 static int8_t cs_capture_SEGV;
 static int8_t cs_dump_stack;
 static uint16_t cs_waittime = 60;
 char cs_tmpdir[200];
 CS_MUTEX_LOCK system_lock;
 CS_MUTEX_LOCK config_lock;
-CS_MUTEX_LOCK gethostbyname_lock;
 CS_MUTEX_LOCK clientlist_lock;
 CS_MUTEX_LOCK readerlist_lock;
 CS_MUTEX_LOCK fakeuser_lock;
-CS_MUTEX_LOCK readdir_lock;
 CS_MUTEX_LOCK cwcycle_lock;
 pthread_key_t getclient;
 static int32_t bg;
@@ -143,16 +142,16 @@ static int32_t oscam_stacksize = 0;
 static void show_usage(void)
 {
 	printf("%s",
-		   "  ___  ____   ___\n"
-		   " / _ \\/ ___| / __|__ _ _ __ ___\n"
-		   "| | | \\___ \\| |  / _` | '_ ` _ \\\n"
-		   "| |_| |___) | |_| (_| | | | | | |\n"
-		   " \\___/|____/ \\___\\__,_|_| |_| |_|\n\n");
-	printf("OSCam Cardserver v%s, build r%s (%s)\n", CS_VERSION, CS_SVN_VERSION, CS_TARGET);
-	printf("Copyright (C) 2009-2020 OSCam developers.\n");
+			"  ___  ____   ___\n"
+			" / _ \\/ ___| / __|__ _ _ __ ___\n"
+			"| | | \\___ \\| |  / _` | '_ ` _ \\\n"
+			"| |_| |___) | |_| (_| | | | | | |\n"
+			" \\___/|____/ \\___\\__,_|_| |_| |_|\n\n");
+	printf("OSCam Cardserver v%s@%s (%s)\n", CS_VERSION, CS_GIT_COMMIT, CS_TARGET);
+	printf("Copyright (C) 2009-2026 OSCam developers.\n");
 	printf("This program is distributed under GPLv3.\n");
 	printf("OSCam is based on Streamboard mp-cardserver v0.9d written by dukat\n");
-	printf("Visit https://board.streamboard.tv/ for more details.\n\n");
+	printf("Visit %s for more details.\n\n", BOARD_URL);
 
 	printf(" ConfigDir  : %s\n", CS_CONFDIR);
 	printf("\n");
@@ -208,10 +207,6 @@ static void show_usage(void)
 	printf("\n Settings:\n");
 	printf(" -p, --pending-ecm <num> | Set the maximum number of pending ECM packets.\n");
 	printf("                         . Default: 32 Max: 4096\n");
-	if(config_enabled(WEBIF))
-	{
-		printf(" -u, --utf8              | Enable WebIf support for UTF-8 charset.\n");
-	}
 	printf("\n Debug parameters:\n");
 	printf(" -a, --crash-dump        | Write oscam.crash file on segfault. This option\n");
 	printf("                         . needs GDB to be installed and OSCam executable to\n");
@@ -252,7 +247,6 @@ static const struct option long_options[] =
 	{ "show-sensitive",     no_argument,       NULL, 'S' },
 	{ "capture-segfaults",  no_argument,       NULL, 's' },
 	{ "temp-dir",           required_argument, NULL, 't' },
-	{ "utf8",               no_argument,       NULL, 'u' },
 	{ "build-info",         no_argument,       NULL, 'V' },
 	{ "wait",               required_argument, NULL, 'w' },
 	{ 0, 0, 0, 0 }
@@ -337,12 +331,6 @@ static void parse_cmdline_params(int argc, char **argv)
 			}
 			break;
 		}
-		case 'u': // --utf8
-			if(config_enabled(WEBIF))
-			{
-				cs_http_use_utf8 = 1;
-			}
-			break;
 		case 'V': // --build-info
 			write_versionfile(true);
 			exit(EXIT_SUCCESS);
@@ -365,6 +353,9 @@ static void parse_cmdline_params(int argc, char **argv)
 
 static void write_versionfile(bool use_stdout)
 {
+#ifdef WITH_SIGNING
+	if(!init_signing_info(prog_name)) cs_exit_oscam();
+#endif
 	FILE *fp = stdout;
 	if(!use_stdout)
 	{
@@ -378,15 +369,19 @@ static void write_versionfile(bool use_stdout)
 		struct tm st;
 		time_t walltime = cs_time();
 		localtime_r(&walltime, &st);
-		fprintf(fp, "Unix starttime: %ld\n", walltime);
+		fprintf(fp, "Unix Starttime: %" PRId64 "\n", (int64_t)walltime);
 		fprintf(fp, "Starttime:      %02d.%02d.%04d %02d:%02d:%02d\n",
 				st.tm_mday, st.tm_mon + 1, st.tm_year + 1900,
 				st.tm_hour, st.tm_min, st.tm_sec);
 	}
 
-	fprintf(fp, "Version:        oscam-%s-r%s%s\n", CS_VERSION, CS_SVN_VERSION, "-ICAM-v9");
+	fprintf(fp, "Build Date:     %s\n", CS_BUILD_DATE);
+	fprintf(fp, "Version:        %s@%s\n", CS_VERSION, CS_GIT_COMMIT);
 	fprintf(fp, "Compiler:       %s\n", CS_TARGET);
-	fprintf(fp, "Box type:       %s (%s)\n", boxtype_get(), boxname_get());
+#ifdef USE_COMPRESS
+	fprintf(fp, "Compression:    %s, level %s\n", COMP_VERSION, COMP_LEVEL);
+#endif
+	fprintf(fp, "Box Type:       %s (%s)\n", boxtype_get(), boxname_get());
 	fprintf(fp, "PID:            %d\n", getppid());
 	fprintf(fp, "TempDir:        %s\n", cs_tmpdir);
 #ifdef MODULE_GBOX
@@ -406,15 +401,37 @@ static void write_versionfile(bool use_stdout)
 	fprintf(fp, "WebifPort:      %d\n", cfg.http_port);
 #endif
 
+#ifdef WITH_SIGNING
+	fprintf(fp, "\n");
+	fprintf(fp, "Signature:      %s\n", (osi.is_verified ? "Valid - successfully verified using built-in Public Key" : "Invalid - wrong signature or internal error occured!"));
+	fprintf(fp, "  Binary:       %s%s\n", osi.resolved_binfile, osi.binfile_exists ? "" : " is inaccessible!");
+	fprintf(fp, "  Signer:       %s\n", config_ssl);
+	fprintf(fp, "  SHA256:       %s\n", osi.hash_sha256 ? osi.hash_sha256 : "n/a");
+	fprintf(fp, "Certificate:    %s %s Certificate\n", ((osi.cert_is_valid_self || osi.cert_is_valid_system) ? "Trusted" : "Untrusted"), (osi.cert_is_cacert ? "CA" : "self signed"));
+	fprintf(fp, "  Subject:      %s\n", osi.cert_subject);
+	fprintf(fp, "  Issuer:       %s\n", osi.cert_issuer);
+	fprintf(fp, "  Version:      %d\n", osi.cert_version);
+	fprintf(fp, "  Serial:       %s\n", osi.cert_serial);
+	fprintf(fp, "  Fingerprint:  %s\n", osi.cert_fingerprint);
+	fprintf(fp, "  Valid from:   %s\n", osi.cert_valid_from);
+	fprintf(fp, "  Valid to:     %s\n", osi.cert_valid_to);
+	fprintf(fp, "  Status:       %s\n", (osi.cert_is_expired ? "Expired" : "Valid"));
+	fprintf(fp, "  Type:         %s\n", osi.pkey_type);
+	if (osi.system_ca_file) fprintf(fp, "System CA:      %s\n", osi.system_ca_file);
+#endif
+
 	fprintf(fp, "\n");
 	write_conf(WEBIF, "Web interface support");
 	write_conf(WEBIF_LIVELOG, "LiveLog support");
 	write_conf(WEBIF_JQUERY, "jQuery support intern");
-	write_conf(TOUCH, "Touch interface support");
+	write_conf(WEBIF_WIKI, "Embedded wiki help system");
+	write_conf(WITH_COMPRESS_WEBIF, "Compressed pages");
 	write_conf(WITH_SSL, "SSL support");
 	write_conf(HAVE_DVBAPI, "DVB API support");
 	if(config_enabled(HAVE_DVBAPI))
 	{
+		write_conf(WITH_EXTENDED_CW, "DVB API with extended CW API support");
+		write_conf(MODULE_STREAMRELAY, "DVB API with Stream Relay support");
 		write_conf(WITH_AZBOX, "DVB API with AZBOX support");
 		write_conf(WITH_MCA, "DVB API with MCA support");
 		write_conf(WITH_COOLAPI, "DVB API with COOLAPI support");
@@ -423,12 +440,7 @@ static void write_versionfile(bool use_stdout)
 		write_conf(WITH_STAPI5, "DVB API with STAPI5 support");
 		write_conf(WITH_NEUTRINO, "DVB API with NEUTRINO support");
 		write_conf(READ_SDT_CHARSETS, "DVB API read-sdt charsets");
-		if(config_enabled(WITH_EMU))
-		{
-			write_conf(true, "DVB API with ICAM streamrelay support");
-		}
 	}
-	write_conf(IRDETO_GUESSING, "Irdeto guessing");
 	write_conf(CS_ANTICASC, "Anti-cascading support");
 	write_conf(WITH_DEBUG, "Debug mode");
 	write_conf(MODULE_MONITOR, "Monitor");
@@ -440,7 +452,14 @@ static void write_versionfile(bool use_stdout)
 	write_conf(CW_CYCLE_CHECK, "CW Cycle Check support");
 	write_conf(LCDSUPPORT, "LCD support");
 	write_conf(LEDSUPPORT, "LED support");
+	write_conf(CLOCKFIX, "Clockfix with realtime clock");
 	write_conf(IPV6SUPPORT, "IPv6 support");
+#if defined(__arm__) || defined(__aarch64__)
+	write_conf(WITH_ARM_NEON, "ARM NEON (SIMD/MPE) support");
+#endif
+#ifdef WITH_SIGNING
+	write_conf(WITH_SIGNING, "Binary signing support");
+#endif
 	write_conf(WITH_EMU, "Emulator support");
 	write_conf(WITH_SOFTCAM, "Built-in SoftCam.Key");
 	write_conf(WITH_CARDLIST, "Cardlist support");
@@ -459,6 +478,7 @@ static void write_versionfile(bool use_stdout)
 	write_conf(MODULE_CONSTCW, "constant CW");
 	write_conf(MODULE_PANDORA, "Pandora");
 	write_conf(MODULE_GHTTP, "ghttp");
+	write_conf(MODULE_STREAMRELAY, "Streamrelay");
 
 	fprintf(fp, "\n");
 	write_conf(WITH_CARDREADER, "Reader support");
@@ -486,6 +506,7 @@ static void write_versionfile(bool use_stdout)
 		write_cardreaderconf(CARDREADER_INTERNAL_AZBOX, "internal_azbox");
 		write_cardreaderconf(CARDREADER_INTERNAL_COOLAPI, "internal_coolapi");
 		write_cardreaderconf(CARDREADER_INTERNAL_COOLAPI2, "internal_coolapi2");
+		write_cardreaderconf(CARDREADER_INTERNAL_AMSMC, "internal_amsmc");
 		write_cardreaderconf(CARDREADER_INTERNAL_SCI, "internal_sci");
 		write_cardreaderconf(CARDREADER_SC8IN1, "sc8in1");
 		write_cardreaderconf(CARDREADER_MP35, "mp35");
@@ -599,19 +620,6 @@ static void set_signal_handler(int32_t sig, int32_t flags, void (*sighandler))
 	}
 }
 
-static void cs_master_alarm(void)
-{
-	cs_log("PANIC: master deadlock!");
-	fprintf(stderr, "PANIC: master deadlock!");
-	fflush(stderr);
-}
-
-static void cs_sigpipe(void)
-{
-	if(cs_dblevel & D_ALL_DUMP)
-		{ cs_log("Got sigpipe signal -> captured"); }
-}
-
 static void cs_dummy(void)
 {
 	return;
@@ -657,14 +665,20 @@ static void cs_dumpstack(int32_t sig)
 
 	fprintf(stderr, "crashed with signal %d on %swriting oscam.crash\n", sig, buf);
 
-	fprintf(fp, "%sOSCam cardserver v%s, build r%s (%s)\n", buf, CS_VERSION, CS_SVN_VERSION, CS_TARGET);
-	fprintf(fp, "FATAL: Signal %d: %s Fault. Logged StackTrace:\n\n", sig, (sig == SIGSEGV) ? "Segmentation" : ((sig == SIGBUS) ? "Bus" : "Unknown"));
-	fclose(fp);
+	if (fp)
+	{
+		fprintf(fp, "%sOSCam cardserver v%s@%s (%s)\n", buf, CS_VERSION, CS_GIT_COMMIT, CS_TARGET);
+		fprintf(fp, "FATAL: Signal %d: %s Fault. Logged StackTrace:\n\n", sig, (sig == SIGSEGV) ? "Segmentation" : ((sig == SIGBUS) ? "Bus" : "Unknown"));
+		fclose(fp);
+	}
 
 	FILE *cmd = fopen("/tmp/gdbcmd", "w");
-	fputs("bt\n", cmd);
-	fputs("thread apply all bt\n", cmd);
-	fclose(cmd);
+	if (cmd)
+	{
+		fputs("bt\n", cmd);
+		fputs("thread apply all bt\n", cmd);
+		fclose(cmd);
+	}
 
 	snprintf(buf, sizeof(buf) - 1, "gdb %s %d -batch -x /tmp/gdbcmd >> oscam.crash", prog_name, getpid());
 	if(system(buf) == -1)
@@ -743,8 +757,8 @@ static void cs_reload_config(void)
 	SAFE_MUTEX_UNLOCK(&mutex);
 }
 
-/* Sets signal handlers to ignore for early startup of OSCam because for example log
-   could cause SIGPIPE errors and the normal signal handlers can't be used at this point. */
+/* Ignore signals before daemonizing or starting the supervisor, when normal
+   handlers cannot be used yet. */
 static void init_signal_pre(void)
 {
 	set_signal_handler(SIGPIPE , 1, SIG_IGN);
@@ -763,8 +777,9 @@ static void init_signal(void)
 	set_signal_handler(SIGTERM, 3, cs_exit);
 
 	set_signal_handler(SIGWINCH, 1, SIG_IGN);
-	set_signal_handler(SIGPIPE, 0, cs_sigpipe);
-	set_signal_handler(SIGALRM, 0, cs_master_alarm);
+	/* Empty handlers avoid unsafe logging and reset to defaults in exec'd helpers. */
+	set_signal_handler(SIGPIPE, 0, cs_dummy);
+	set_signal_handler(SIGALRM, 0, cs_dummy);
 	set_signal_handler(SIGHUP, 1, cs_reload_config);
 	set_signal_handler(SIGUSR1, 1, cs_debug_level);
 	set_signal_handler(SIGUSR2, 1, cs_card_info);
@@ -791,7 +806,6 @@ void cs_exit(int32_t sig)
 		{ cs_dumpstack(sig); }
 
 	set_signal_handler(SIGHUP , 1, SIG_IGN);
-	set_signal_handler(SIGPIPE, 1, SIG_IGN);
 
 	struct s_client *cl = cur_client();
 	if(!cl)
@@ -805,7 +819,6 @@ void cs_exit(int32_t sig)
 		free_client(cl);
 
 		// Restore signals before exiting thread
-		set_signal_handler(SIGPIPE, 0, cs_sigpipe);
 		set_signal_handler(SIGHUP, 1, cs_reload_config);
 
 		pthread_exit(NULL);
@@ -849,6 +862,9 @@ static void init_machine_info(void)
 	} else {
 		cs_log("ERROR: uname call failed: %s", strerror(errno));
 	}
+
+	cs_log("Service/group limit for this build: %d entries (group_t=%d-bit, size=%zu, align=%zu)",
+		GROUP_BITS, GROUP_BITS, sizeof(group_t), (size_t)__alignof__(group_t));
 
 #if !defined(__linux__)
 	return;
@@ -1084,7 +1100,7 @@ int32_t start_thread_nolog(char *nameroutine, void *startroutine, void *arg, pth
 	SAFE_ATTR_INIT(&attr);
 
 	if(modify_stacksize)
- 		{ SAFE_ATTR_SETSTACKSIZE(&attr, oscam_stacksize); }
+		{ SAFE_ATTR_SETSTACKSIZE(&attr, oscam_stacksize); }
 
 	int32_t ret = pthread_create(pthread == NULL ? &temp : pthread, &attr, startroutine, arg);
 	if(ret)
@@ -1295,7 +1311,7 @@ static void process_clients(void)
 			if(pfd[i].revents == 0) { continue; }  // skip sockets with no changes
 			rc--; //event handled!
 			cs_log_dbg(D_TRACE, "[OSCAM] new event %d occurred on fd %d after %"PRId64" ms inactivity", pfd[i].revents,
-						  pfd[i].fd, comp_timeb(&end, &start));
+						pfd[i].fd, comp_timeb(&end, &start));
 			//clients
 			cl = cl_list[i];
 			if(cl && !is_valid_client(cl))
@@ -1479,7 +1495,7 @@ static void restart_daemon(void)
 		set_signal_handler(SIGHUP , 0, fwd_sig);
 		set_signal_handler(SIGUSR1, 0, fwd_sig);
 		set_signal_handler(SIGUSR2, 0, fwd_sig);
-		set_signal_handler(SIGALRM , 0, fwd_sig);
+		set_signal_handler(SIGALRM , 0, SIG_IGN);
 		set_signal_handler(SIGWINCH, 1, SIG_IGN);
 		set_signal_handler(SIGPIPE , 0, SIG_IGN);
 		set_signal_handler(OSCAM_SIGNAL_WAKEUP, 0, SIG_IGN);
@@ -1557,17 +1573,16 @@ static void detect_valgrind(void)
 				break;
 			}
 		}
+		fclose(f);
 	}
-	fclose(f);
 #endif
 }
 
 #ifdef BUILD_TESTS
-extern void run_all_tests(void);
+extern int run_all_tests(void);
 __attribute__ ((noreturn)) static void run_tests(void)
 {
-	run_all_tests();
-	exit(0);
+	exit(run_all_tests() ? EXIT_FAILURE : EXIT_SUCCESS);
 }
 #else
 static void run_tests(void) { }
@@ -1639,6 +1654,8 @@ const struct s_cardreader *cardreaders[] =
 	&cardreader_internal_cool,
 #elif defined(CARDREADER_INTERNAL_COOLAPI2)
 	&cardreader_internal_cool,
+#elif defined(CARDREADER_INTERNAL_AMSMC)
+	&cardreader_internal_amsmc,
 #elif defined(CARDREADER_INTERNAL_SCI)
 	&cardreader_internal_sci,
 #endif
@@ -1721,11 +1738,10 @@ int32_t main(int32_t argc, char *argv[])
 {
 	fix_stacksize();
 
+	cs_inet_ntoa_init();
 	run_tests();
 	int32_t i, j;
 	prog_name = argv[0];
-	struct timespec start_ts;
-	cs_gettime(&start_ts); // Initialize clock_type
 
 	if(pthread_key_create(&getclient, NULL))
 	{
@@ -1780,6 +1796,9 @@ int32_t main(int32_t argc, char *argv[])
 #ifdef HAVE_DVBAPI
 		module_dvbapi,
 #endif
+#ifdef MODULE_STREAMRELAY
+		module_streamrelay,
+#endif
 		0
 	};
 
@@ -1788,6 +1807,8 @@ int32_t main(int32_t argc, char *argv[])
 	find_conf_dir();
 
 	parse_cmdline_params(argc, argv);
+
+	init_signal_pre();
 
 	if(bg && do_daemon(1, 0))
 	{
@@ -1806,17 +1827,14 @@ int32_t main(int32_t argc, char *argv[])
 	cfg.max_pending = max_pending;
 
 	if(cs_confdir[cs_strlen(cs_confdir) - 1] != '/') { cs_strncat(cs_confdir, "/", sizeof(cs_confdir)); }
-	init_signal_pre(); // because log could cause SIGPIPE errors, init a signal handler first
 	init_first_client();
 	cs_lock_create(__func__, &system_lock, "system_lock", 5000);
 	cs_lock_create(__func__, &config_lock, "config_lock", 10000);
-	cs_lock_create(__func__, &gethostbyname_lock, "gethostbyname_lock", 10000);
 	cs_lock_create(__func__, &clientlist_lock, "clientlist_lock", 5000);
 	cs_lock_create(__func__, &readerlist_lock, "readerlist_lock", 5000);
 	cs_lock_create(__func__, &fakeuser_lock, "fakeuser_lock", 5000);
 	cs_lock_create(__func__, &ecmcache_lock, "ecmcache_lock", 5000);
 	cs_lock_create(__func__, &ecm_pushed_deleted_lock, "ecm_pushed_deleted_lock", 5000);
-	cs_lock_create(__func__, &readdir_lock, "readdir_lock", 5000);
 	cs_lock_create(__func__, &cwcycle_lock, "cwcycle_lock", 5000);
 	init_cache();
 	cacheex_init_hitcache();
@@ -1864,9 +1882,6 @@ int32_t main(int32_t argc, char *argv[])
 	start_garbage_collector(gbdb);
 
 	cacheex_init();
-
-	init_len4caid();
-	init_irdeto_guess_tab();
 
 	write_versionfile(false);
 
@@ -1942,7 +1957,7 @@ int32_t main(int32_t argc, char *argv[])
 #ifdef MODULE_GBOX
 	stop_gbx_ticker();
 #endif
-#ifdef WITH_EMU
+#ifdef MODULE_STREAMRELAY
 	stop_stream_server();
 #endif
 	webif_close();
@@ -1997,11 +2012,13 @@ int32_t main(int32_t argc, char *argv[])
 #endif
 	cacheex_free_hitcache();
 	webif_tpls_free();
+#if defined(WEBIF) && defined(WEBIF_WIKI)
+	webif_wiki_free();
+#endif
 	init_free_userdb(cfg.account);
 	cfg.account = NULL;
 	init_free_sidtab();
 	free_readerdb();
-	free_irdeto_guess_tab();
 	config_free();
 	ssl_done();
 

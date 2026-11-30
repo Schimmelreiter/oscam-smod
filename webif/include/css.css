@@ -1,7 +1,6 @@
 /* ################################# GENERAL SETTINGS FOR DESKTOPS AND MOBILE ################################# */
 /* **************** 1. RESET  */
 * {margin:0;padding:0}
-
 /* **************** 2. BASIC DIVISION PAGES */
 html,body,* html #wrapper {height:100%}
 #wrapper {position:relative;min-height:100%}
@@ -62,7 +61,6 @@ li {
 div.footer p {
 	margin:5px
 }
-
 /* **************** 4. LINKS */
 a {
 	text-decoration:none;
@@ -109,11 +107,11 @@ a:hover span {
 	display:block;
 	position:absolute;
 	top:1em;
-	right:2em;
+	right:1em;
 	padding:4px;
 	font-weight:normal;
 	text-align:left;
-	background-color:#FFC;
+	background-color:#FFF;
 	border:1px solid #000;
 	color:#000
 }
@@ -129,6 +127,9 @@ td.statuscol14 a, td.statuscol16 a, td.subheadline a {
 	text-decoration:none
 }
 td.subheadline a {
+	text-decoration:none
+}
+td.statuscol14 a, td.statuscol16 a, td.subheadline a {
 	text-decoration:none
 }
 span a {
@@ -275,14 +276,12 @@ li.configmenu_selected a, li.configmenu_selected a:hover {
 #nav li{
 	position:relative
 }
-
 /* **************** 7. TABLE */
 table {
 	border-spacing:1px;
 	margin-left:auto;
 	margin-right:auto
 }
-
 /* ------- STATUS ------- */
 /* status.html */
 table.status {
@@ -301,7 +300,6 @@ table.statuscacheexinfo {
 	margin-top:0px;
 	margin-bottom:0px
 }
-
 /* ------- CONFIG ------- */
 /* for all part in CONFIGURATION item */
 /* include readerconfig.html & user_edit.html */
@@ -313,7 +311,6 @@ table.config {
 table.config:nth-child(2) td:first-child{
 	width:auto;
 }
-
 /* ------- READERS ------- */
 /* readers.html */
 table.readers {
@@ -374,7 +371,6 @@ table.configuser {
 	max-width:850px;
 	margin-bottom:20px
 }
-
 /* ------- SERVICES ------- */
 /* services.html */
 #addnewservice,#servicesedit {
@@ -398,7 +394,6 @@ table#cachexstats {
 	white-space:nowrap;
 	margin-bottom:0px
 }
-
 /* ------- OTHER TABLES ------- */
 /* for settings in configuration of readers and users */
 table.invisible {
@@ -424,6 +419,60 @@ table.configreader a {
 	cursor:pointer
 }
 
+.invisible table tr,
+.invisible table td {
+	background-color: transparent;
+}
+table.configreader > tbody > tr:not(.subservicetable):hover > td,
+table.configuser > tbody > tr:not(.subservicetable):hover > td {
+	background-color: #DDD;
+	color: #000;
+}
+table.subservicetable tr:hover td {
+	background-color: #DDD;
+	color: #000
+}
+tr.online:hover td,
+tr.offline:hover td,
+tr.disabled:hover td,
+tr.connected:hover td,
+tr.expired:hover td,
+tr.statuscacheex:hover td,
+tr.disabledreader:hover td,
+tr.enabledreader:hover td,
+tr.r_undefined:hover td,
+tr.r_connected:hover td,
+tr.a:hover td,
+tr.c:hover td,
+tr.h:hover td,
+tr.s:hover td,
+tr.n:hover td,
+#servicesedit tr:hover td,
+table.statususericon tr:hover td,
+table.failban tr:hover td,
+table.statsbalance tr:hover td,
+table.stats tr:hover td,
+table.config tr:hover td,
+#statuscacheex tr:hover td,
+table.scanusb tr.scanusbsubhead:hover td {
+	filter: brightness(95%);
+	color: #000
+}
+table.scanusb tr:hover td {
+	filter: brightness(95%);
+	color: #000;
+}
+.scanusb td b {
+	color: red;
+}
+tr.r:hover td {
+	background-color:#faecdb;
+	color: #000
+}
+tr.p:hover td {
+	background-color:#f4f2de;
+	color: #000
+}
 /* **************** 8. TABLE TR */
 /* for entitlement of readers */
 tr.e_valid td, tr.e_expired td, tr.e_header td {
@@ -507,7 +556,7 @@ th {
 th.nameinfo {
 	text-transform:uppercase;
 	text-align:left;
-	background-color:#999
+	background-color:#AAA
 }
 th.statuscol0 {
 	text-align:center;
@@ -753,9 +802,8 @@ div.cccamentitlementcontrols {
 .hidden {
 	display:none
 }
-
 /* **************** 12. TEXTAREA,SELECT,INPUT */
-/* texteditor in file.html */
+/* texteditor on file.html */
 textarea.editor {
 	font-size:11px;
 	width:98%;
@@ -952,14 +1000,12 @@ div.logo img {
 	 -webkit-transform: rotate(350deg);
 	-moz-transform: rotate(350deg)
 }
-
 td#out.centered img,
 td#in.centered img {
 	margin-bottom:-2px;
 	margin-right:10px;
 	margin-left: 10px
 }
-
 /* **************** 14. SPAN */
 /* module-webif.c and userconfig_notify.html */
 span.span_notifier{
@@ -1014,7 +1060,6 @@ span.e_expired {background-color:#FFF3E7}
 span.e_valid {
 	background-color:#E6FEBF
 }
-
 /* **************** 15. GRAPH */
 svg.graph {background-color:#F0F0F0;font-family:Arial;font-size:9px}
 rect.graph_bg {fill:white}
@@ -1024,7 +1069,6 @@ text.graph_top_txt {text-anchor:end}
 text.graph_grid_txt {text-anchor:end;fill:gray}
 path.graph_grid {stroke-opacity:0.5;stroke-width:0.7px;stroke:gray}
 path.graph_curve {stroke-opacity:0.8;stroke-width:0.7px;fill:none}
-
 /* **************** 16. SORTING IN TABLE */
 .users th {
 	font-size:11px
@@ -1166,10 +1210,10 @@ div.colorPicker-swatch {
 	background-color:#A00
 }
 .pollingenabled:hover {
- 	background-color:#F00
+	background-color:#F00
 }
 .pollingdisabled:hover {
- 	background-color:#F00
+	background-color:#F00
 }
 #poll button {
 	margin-bottom:1px;
@@ -1196,7 +1240,6 @@ input.pintervall {
 #picolor {
 	background-color:#A00
 }
-
 /* **************** 18. ECM BAR HISTORY */
 #chart {
 	position:absolute;
@@ -1229,7 +1272,6 @@ div.bar {
 	background-color: #aeaeae;
 	vertical-align: baseline;
 }
-
 /* **************** 19. FILE MENU */
 /* For filemenu - change dropdown menu */
 .drop .subcaret {
@@ -1295,6 +1337,9 @@ div.bar {
 }
 #nav li.configmenu:last-child:hover a.drop {
 	background-color:#DDD
+}
+a[title*="expdate"] {
+	color: red;
 }
 /* **************** 20. OTHER SETTINGS */
 /* margin top from previous table */
@@ -1908,3 +1953,147 @@ div.colorPicker-swatch {
 	line-height:12px
 }
 #regex{margin-bottom: 20px; padding-bottom: 10px; margin-top: -10px;}
+/* **************** WIKI HELP POPUP */
+#wikiPopup {
+	display:none;
+	position:absolute;
+	z-index:10;
+	width:400px;
+	background-color:#FFF;
+	border:2px solid #AAA;
+	border-radius:5px;
+	box-shadow:0 4px 12px rgba(0,0,0,0.3);
+	font-size:12px;
+	resize:both;
+	overflow:auto;
+	min-width:250px;
+	min-height:150px
+}
+.wiki-popup-header {
+	background-color:#CCC;
+	color:#000;
+	padding:8px 12px;
+	font-weight:bold;
+	font-size:13px;
+	border-radius:3px 3px 0 0;
+	display:flex;
+	justify-content:space-between;
+	align-items:center
+}
+.wiki-popup-title {
+	font-family:Arial;
+	color:#000;
+	text-decoration:none;
+	cursor:pointer
+}
+.wiki-popup-title:hover {
+	color:#FF9E5F;
+	text-decoration:underline
+}
+.wiki-popup-close {
+	cursor:pointer;
+	font-size:18px;
+	font-weight:bold;
+	line-height:1;
+	padding:0 4px
+}
+.wiki-popup-close:hover {
+	color:#FF9E5F
+}
+.wiki-popup-reset {
+	cursor:pointer;
+	font-size:16px;
+	line-height:1;
+	padding:0 4px;
+	margin-left:auto
+}
+.wiki-popup-reset:hover {
+	color:#FF9E5F
+}
+.wiki-popup-content {
+	padding:12px;
+	overflow-y:auto;
+	line-height:1.5;
+	color:#333
+}
+.wiki-popup-content h3,
+.wiki-popup-content h4 {
+	margin:10px 0 5px 0;
+	color:#000
+}
+.wiki-popup-content h3 {
+	font-size:14px
+}
+.wiki-popup-content h4 {
+	font-size:12px
+}
+.wiki-popup-content pre.wiki-code {
+	background-color:#f4f4f4;
+	border:1px solid #ddd;
+	border-radius:3px;
+	padding:8px;
+	margin:8px 0;
+	overflow-x:auto;
+	font-family:'Courier New',monospace;
+	font-size:11px;
+	white-space:pre;
+	line-height:1.4
+}
+.wiki-popup-content code {
+	background-color:#f4f4f4;
+	padding:1px 4px;
+	border-radius:2px;
+	font-family:'Courier New',monospace;
+	font-size:11px
+}
+.wiki-popup-content strong {
+	color:#000
+}
+.wiki-text {
+	word-wrap:break-word
+}
+.wiki-loading {
+	text-align:center;
+	padding:20px;
+	color:#666;
+	font-style:italic
+}
+.wiki-nohelp,
+.wiki-error {
+	text-align:center;
+	padding:20px;
+	color:#666
+}
+.wiki-nohelp a,
+.wiki-error a {
+	color:#000;
+	text-decoration:underline
+}
+.wiki-nohelp a:hover,
+.wiki-error a:hover {
+	color:#FF9E5F
+}
+/* Wiki status icons - keep inline on hover */
+.wiki-status-icon {
+	margin-right:2px;
+	display:none !important
+}
+.wiki-status-icon.visible {
+	display:inline !important
+}
+a:hover .wiki-status-icon {
+	position:static !important;
+	top:auto !important;
+	right:auto !important;
+	padding:0 !important;
+	background-color:transparent !important;
+	border:none !important
+}
+/* Wiki active link highlight */
+a.wiki-active {
+	background-color:#ffffcc !important;
+	outline:2px solid #ffcc00;
+	position:relative;
+	z-index:2
+
+}
