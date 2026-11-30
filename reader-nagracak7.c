@@ -1151,21 +1151,21 @@ static int32_t CAK7_GetCamKey(struct s_reader *reader)
 
                 uint8_t cwekeycount = 0;
 
-                if(reader->cwekey0_length)
+                if(reader->cwekey_length[0])
                         { cwekeycount++; }
-                if(reader->cwekey1_length)
+                if(reader->cwekey_length[1])
                         { cwekeycount++; }
-                if(reader->cwekey2_length)
+                if(reader->cwekey_length[2])
                         { cwekeycount++; }
-                if(reader->cwekey3_length)
+                if(reader->cwekey_length[3])
                         { cwekeycount++; }
-                if(reader->cwekey4_length)
+                if(reader->cwekey_length[4])
                         { cwekeycount++; }
-                if(reader->cwekey5_length)
+                if(reader->cwekey_length[5])
                         { cwekeycount++; }
-                if(reader->cwekey6_length)
+                if(reader->cwekey_length[6])
                         { cwekeycount++; }
-                if(reader->cwekey7_length)
+                if(reader->cwekey_length[7])
                         { cwekeycount++; }
 
                 if(cwekeycount == 0)
@@ -1688,14 +1688,14 @@ static int32_t nagra3_do_ecm(struct s_reader *reader, const ECM_REQUEST *er, str
 
 		if(cta_res[27] == 0x5C)
 		{
-			if(!reader->cwekey0_length)
+			if(!reader->cwekey_length[0])
 			{
 				rdr_log(reader, "ERROR: CWPK is not set, can not decrypt CW");
 				return ERROR;
 			}
 
-			des_ecb3_decrypt(_cwe0, reader->cwekey0);
-			des_ecb3_decrypt(_cwe1, reader->cwekey0);
+			des_ecb3_decrypt(_cwe0, reader->cwekey[0]);
+			des_ecb3_decrypt(_cwe1, reader->cwekey[0]);
 		}
 		else if(cta_res[27] == 0x58)
 		{

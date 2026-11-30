@@ -225,11 +225,10 @@ void chk_cacheex_cwcheck_valuetab(char *lbrlt, CWCHECKTAB *tab)
 void chk_cacheex_hitvaluetab(char *lbrlt, CECSPVALUETAB *tab)
 {
 	//[caid][&mask][@provid][$servid]
-	int32_t i;
 	char *ptr = NULL, *saveptr1 = NULL;
 	cecspvaluetab_clear(tab);
 
-	for(i = 0, ptr = strtok_r(lbrlt, ",", &saveptr1); (ptr); ptr = strtok_r(NULL, ",", &saveptr1), i++)
+	for(ptr = strtok_r(lbrlt, ",", &saveptr1); (ptr); ptr = strtok_r(NULL, ",", &saveptr1))
 	{
 		CECSPVALUETAB_DATA d;
 		memset(&d, 0, sizeof(d));
@@ -268,11 +267,10 @@ void chk_cacheex_hitvaluetab(char *lbrlt, CECSPVALUETAB *tab)
 
 void chk_tuntab(char *tunasc, TUNTAB *ttab)
 {
-	int32_t i;
 	tuntab_clear(ttab);
 	errno = 0;
 	char *caid_ptr, *savecaid_ptr = NULL;
-	for(i = 0, caid_ptr = strtok_r(tunasc, ",", &savecaid_ptr); (caid_ptr); caid_ptr = strtok_r(NULL, ",", &savecaid_ptr), i++)
+	for(caid_ptr = strtok_r(tunasc, ",", &savecaid_ptr); (caid_ptr); caid_ptr = strtok_r(NULL, ",", &savecaid_ptr))
 	{
 		TUNTAB_DATA d;
 		char *srvid_ptr  = strchr(trim(caid_ptr), '.');
@@ -303,7 +301,7 @@ void chk_services(char *labels, SIDTABS *sidtabs)
 	newsidok = newsidno = 0;
 	for(ptr = strtok_r(labels, ",", &saveptr1); ptr; ptr = strtok_r(NULL, ",", &saveptr1))
 	{
-		for(trim(ptr), i = 0, sidtab = cfg.sidtab; sidtab; sidtab = sidtab->next, i++)
+		for(trim(ptr), i = 0, sidtab = cfg.sidtab; sidtab && i < MAX_SIDBITS; sidtab = sidtab->next, i++)
 		{
 			if(!strcmp(sidtab->label, ptr)) { newsidok |= ((SIDTABBITS)1 << i); }
 			if((ptr[0] == '!') && (!strcmp(sidtab->label, ptr + 1))) { newsidno |= ((SIDTABBITS)1 << i); }
@@ -471,13 +469,13 @@ void chk_port_tab(char *portasc, PTAB *ptab)
 
 void chk_port_camd35_tab(char *portasc, PTAB *ptab)
 {
-	int32_t i, j, nfilts;
+	int32_t i, j;
 	PTAB *newptab;
 	char *ptr1, *ptr2, *ptr4, *provids, *saveptr1 = NULL, *saveptr2 = NULL;
 	if(!cs_malloc(&newptab, sizeof(PTAB)))
 		{ return; }
 
-	for(nfilts = i = 0, ptr1 = strtok_r(portasc, ";", &saveptr1); (i < CS_MAXPORTS) && (ptr1); ptr1 = strtok_r(NULL, ";", &saveptr1), i++)
+	for(i = 0, ptr1 = strtok_r(portasc, ";", &saveptr1); (i < CS_MAXPORTS) && (ptr1); ptr1 = strtok_r(NULL, ";", &saveptr1), i++)
 	{
 		if(!newptab->ports[newptab->nports].ncd && !cs_malloc(&newptab->ports[i].ncd, sizeof(struct ncd_port)))
 			{ break; }
@@ -503,7 +501,6 @@ void chk_port_camd35_tab(char *portasc, PTAB *ptab)
 			newptab->ports[newptab->nports].s_port = atoi(ptr1);
 			if (newptab->ports[newptab->nports].s_port) { newptab->nports++; };
 		}
-		nfilts++;
 	}
 	memcpy(ptab, newptab, sizeof(PTAB));
 	NULLFREE(newptab);
@@ -581,12 +578,13 @@ void chk_ecm_hdr_whitelist(char *value, ECM_HDR_WHITELIST *ecm_hdr_whitelist)
 		{
 			hdr_ptr = trim(hdr_ptr);
 			d.len = cs_strlen(hdr_ptr);
-			if (d.len / 2 > sizeof(d.header))
-				d.len = sizeof(d.header) * 2;
-			if (d.len > 1)
+			if (d.len > 1 && (d.len % 2) == 0)
 			{
-				key_atob_l(hdr_ptr, d.header, d.len);
-				ecm_hdr_whitelist_add(ecm_hdr_whitelist, &d);
+				if (d.len / 2 > sizeof(d.header))
+					d.len = sizeof(d.header) * 2;
+				memset(d.header, 0, sizeof(d.header));
+				if (key_atob_l(hdr_ptr, d.header, d.len) == 0)
+					ecm_hdr_whitelist_add(ecm_hdr_whitelist, &d);
 			}
 		}
 	}

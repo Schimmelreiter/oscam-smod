@@ -45,22 +45,8 @@ bool cs_realloc(void *result, size_t size)
  */
 size_t cs_strlen(const char *c)
 {
-	if (c == NULL)
-	{
-		return 0;
-	}
-	else
-	{
-		if (c[0] == '\0')
-		{
-			return 0;
-		}
-		else
-		{
-			return strlen(c);
-		}
-	}
-} 
+	return c ? strlen(c) : 0;
+}
 
 /* Allocates a new empty string and copies str into it. You need to free() the result. */
 char *cs_strdup(const char *str)
@@ -152,10 +138,28 @@ bool cs_strncat(char *destination, char *source, size_t destination_size)
 	else
 	{
 		cs_log("ERROR, buffer overflow!");
-		return false;	
+		return false;
 	}
 
 	return true;
+}
+
+char *cs_fmt_group(char *target, size_t target_size, group_t grp)
+{
+	if(!target || target_size == 0)
+	{
+		return target;
+	}
+
+#if GROUP_BITS > 64
+	uint64_t high = (uint64_t)(grp >> 64);
+	uint64_t low = (uint64_t)grp;
+	snprintf(target, target_size, "0x%016" PRIX64 "%016" PRIX64, high, low);
+#else
+	snprintf(target, target_size, "0x%016" PRIX64, (uint64_t)grp);
+#endif
+
+	return target;
 }
 
 /* Converts the string txt to it's lower case representation. */
@@ -164,8 +168,7 @@ char *strtolower(char *txt)
 	char *p;
 	for(p = txt; *p; p++)
 	{
-		if(isupper((uint8_t)*p))
-			{ *p = tolower((uint8_t) * p); }
+		*p = tolower((uint8_t) *p);
 	}
 	return txt;
 }
@@ -176,8 +179,7 @@ char *strtoupper(char *txt)
 	char *p;
 	for(p = txt; *p; p++)
 	{
-		if(islower((uint8_t)*p))
-			{ *p = toupper((uint8_t)*p); }
+		*p = toupper((uint8_t) *p);
 	}
 	return txt;
 }
@@ -240,6 +242,23 @@ char *remove_white_chars(char *txt)
 		*p2 = '\0';
 	}
 	return txt;
+}
+
+/* Allocates a new empty string and copies txt into it,
+ * then replace all newline occurances with whitspace.
+ * You need to free() the result. */
+char *remove_newline_chars(const char *txt)
+{
+	if(!txt)
+		{ return NULL; }
+
+	char *result = cs_strdup(txt), *p = NULL;
+
+	if(!result)
+		{ return NULL; }
+	for (p = result; *p; p++) *p = *p == '\r' ? ' ' : *p == '\n' ? ' ' : *p;
+
+	return result;
 }
 
 bool streq(const char *s1, const char *s2)
@@ -887,7 +906,12 @@ static inline uint8_t to_uchar(char ch)
 
 void base64_encode(const char *in, size_t inlen, char *out, size_t outlen)
 {
-	static const char b64str[64] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+	static const char b64str[64]
+#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 202311L //gcc-15+
+	__attribute__((nonstring))
+#endif
+	= "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
 	while(inlen && outlen)
 	{
 		*out++ = b64str[(to_uchar(in[0]) >> 2) & 0x3f];
@@ -925,7 +949,11 @@ static int8_t b64decoder[256];
 /* Prepares the base64 decoding array */
 void b64prepare(void)
 {
-	const uint8_t alphabet[64] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+	const uint8_t alphabet[64]
+#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 202311L //gcc-15+
+	__attribute__((nonstring))
+#endif
+	= "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 	int32_t i;
 
 	for(i = sizeof(b64decoder) - 1; i >= 0; --i)

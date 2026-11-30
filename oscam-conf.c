@@ -511,10 +511,10 @@ FILE *create_config_file(const char *conf_filename)
 		cs_log("ERROR: Cannot create file \"%s\" (errno=%d %s)", temp_file, errno, strerror(errno));
 		return NULL;
 	}
-	fprintf(f, "# %s generated automatically by Streamboard OSCAM %s SVN r%s\n",
-			conf_filename, CS_VERSION, CS_SVN_VERSION);
-	fprintf(f, "# Read more: https://svn.streamboard.tv/oscam/trunk/Distribution/doc/txt/%s.txt\n\n",
-			conf_filename);
+	fprintf(f, "# %s generated automatically by Streamboard OSCam %s\n",
+			conf_filename, CS_VERSION);
+	fprintf(f, "# Read more: %s/blob/master/Distribution/doc/txt/%s.txt\n\n",
+			SCM_URL, conf_filename);
 	return f;
 }
 

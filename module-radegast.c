@@ -7,8 +7,10 @@
 #include "oscam-net.h"
 #include "oscam-string.h"
 #include "oscam-reader.h"
-#include "module-emulator-streamserver.h"
+#ifdef MODULE_STREAMRELAY
+#include "module-streamrelay.h"
 #include "oscam-chk.h"
+#endif
 
 static int32_t radegast_connect(void);
 
@@ -88,9 +90,12 @@ static void radegast_send_dcw(struct s_client *client, ECM_REQUEST *er)
 	mbuf[0] = 0x02; // DCW
 	if(er->rc < E_NOTFOUND)
 	{
-		if(chk_ctab_ex(er->caid, &cfg.emu_stream_relay_ctab) && cfg.emu_stream_relay_enabled)
+#ifdef MODULE_STREAMRELAY
+		if((cfg.stream_relay_ctab.ctnum == 0 || chk_ctab_ex(er->caid, &cfg.stream_relay_ctab)) && cfg.stream_relay_enabled)
+		{
 			stream_write_cw(er);
-
+		}
+#endif
 		mbuf[1] = 0x12; // len (overall)
 		mbuf[2] = 0x05; // ACCESS
 		mbuf[3] = 0x10; // len
@@ -202,7 +207,11 @@ static void *radegast_server(struct s_client *client, uint8_t *mbuf, int32_t n)
 static int32_t radegast_send_ecm(struct s_client *client, ECM_REQUEST *er)
 {
 	uint8_t provid_buf[8];
-	uint8_t header[22] = "\x02\x01\x00\x06\x08\x30\x30\x30\x30\x30\x30\x30\x30\x07\x04\x30\x30\x30\x38\x08\x01\x02";
+	uint8_t header[22]
+#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 202311L //gcc-15+
+	__attribute__((nonstring))
+#endif
+	= "\x02\x01\x00\x06\x08\x30\x30\x30\x30\x30\x30\x30\x30\x07\x04\x30\x30\x30\x38\x08\x01\x02";
 	uint8_t *ecmbuf;
 
 	uint8_t *SubECMp;
@@ -319,7 +328,7 @@ int32_t radegast_cli_init(struct s_client *cl)
 	cl->reader->card_status = CARD_INSERTED;
 	cl->reader->last_g = cl->reader->last_s = time((time_t *)0);
 
-	cs_log_dbg(D_CLIENT, "radegast: last_s=%ld, last_g=%ld", cl->reader->last_s, cl->reader->last_g);
+	cs_log_dbg(D_CLIENT, "radegast: last_s=%" PRId64 ", last_g=%" PRId64, (int64_t)cl->reader->last_s, (int64_t)cl->reader->last_g);
 
 	cl->pfd = cl->udp_fd;
 

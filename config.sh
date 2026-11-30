@@ -1,7 +1,7 @@
 #!/bin/sh
 
-addons="WEBIF WEBIF_LIVELOG WEBIF_JQUERY TOUCH WITH_SSL HAVE_DVBAPI WITH_NEUTRINO READ_SDT_CHARSETS IRDETO_GUESSING CS_ANTICASC WITH_DEBUG MODULE_MONITOR WITH_LB CS_CACHEEX CS_CACHEEX_AIO CW_CYCLE_CHECK LCDSUPPORT LEDSUPPORT IPV6SUPPORT WITH_CARDLIST WITH_EMU WITH_SOFTCAM WITH_ARM_NEON"
-protocols="MODULE_CAMD33 MODULE_CAMD35 MODULE_CAMD35_TCP MODULE_NEWCAMD MODULE_CCCAM MODULE_CCCSHARE MODULE_GBOX MODULE_RADEGAST MODULE_SCAM MODULE_SERIAL MODULE_CONSTCW MODULE_PANDORA MODULE_GHTTP"
+addons="WEBIF WEBIF_LIVELOG WEBIF_JQUERY WEBIF_WIKI WITH_COMPRESS_WEBIF HAVE_DVBAPI WITH_EXTENDED_CW WITH_NEUTRINO READ_SDT_CHARSETS CS_ANTICASC WITH_DEBUG MODULE_MONITOR WITH_LB CS_CACHEEX CS_CACHEEX_AIO CW_CYCLE_CHECK LCDSUPPORT LEDSUPPORT IPV6SUPPORT WITH_CARDLIST WITH_EMU WITH_SOFTCAM WITH_ARM_NEON WITH_SIGNING"
+protocols="MODULE_CAMD33 MODULE_CAMD35 MODULE_CAMD35_TCP MODULE_NEWCAMD MODULE_CCCAM MODULE_CCCSHARE MODULE_GBOX MODULE_RADEGAST MODULE_SCAM MODULE_SERIAL MODULE_CONSTCW MODULE_PANDORA MODULE_GHTTP MODULE_STREAMRELAY"
 readers="READER_NAGRA READER_NAGRA_MERLIN READER_IRDETO READER_CONAX READER_CRYPTOWORKS READER_SECA READER_VIACCESS READER_VIDEOGUARD READER_DRE READER_TONGFANG READER_STREAMGUARD READER_JET READER_BULCRYPT READER_GRIFFIN READER_DGCRYPT"
 card_readers="CARDREADER_PHOENIX CARDREADER_INTERNAL CARDREADER_SC8IN1 CARDREADER_MP35 CARDREADER_SMARGO CARDREADER_DB2COM CARDREADER_STAPI CARDREADER_STAPI5 CARDREADER_STINGER CARDREADER_DRECAS"
 
@@ -9,12 +9,12 @@ defconfig="
 CONFIG_WEBIF=y
 CONFIG_WEBIF_LIVELOG=y
 CONFIG_WEBIF_JQUERY=y
-# CONFIG_TOUCH=n
-CONFIG_WITH_SSL=y
+# CONFIG_WEBIF_WIKI=n
+CONFIG_WITH_COMPRESS_WEBIF=y
 CONFIG_HAVE_DVBAPI=y
+CONFIG_WITH_EXTENDED_CW=y
 # CONFIG_WITH_NEUTRINO=n
 CONFIG_READ_SDT_CHARSETS=y
-CONFIG_IRDETO_GUESSING=y
 # CONFIG_CS_ANTICASC=n
 CONFIG_WITH_DEBUG=y
 CONFIG_MODULE_MONITOR=y
@@ -25,9 +25,10 @@ CONFIG_WITH_LB=y
 # CONFIG_LCDSUPPORT=n
 # CONFIG_LEDSUPPORT=n
 CONFIG_IPV6SUPPORT=y
+CONFIG_WITH_ARM_NEON=y
+# CONFIG_WITH_SIGNING=n
 CONFIG_WITH_EMU=y
 # CONFIG_WITH_SOFTCAM=n
-CONFIG_WITH_ARM_NEON=y
 CONFIG_WITH_CARDLIST=y
 # CONFIG_MODULE_CAMD33=n
 CONFIG_MODULE_CAMD35=y
@@ -40,8 +41,9 @@ CONFIG_MODULE_GBOX=y
 # CONFIG_MODULE_SERIAL=n
 # CONFIG_MODULE_CONSTCW=n
 # CONFIG_MODULE_PANDORA=n
-CONFIG_MODULE_SCAM=y
+# CONFIG_MODULE_SCAM=n
 # CONFIG_MODULE_GHTTP=n
+# CONFIG_MODULE_STREAMRELAY=n
 CONFIG_WITH_CARDREADER=y
 CONFIG_READER_NAGRA_COMMON=y
 CONFIG_READER_NAGRA=y
@@ -68,7 +70,7 @@ CARDREADER_INTERNAL=y
 # CARDREADER_DB2COM=n
 # CARDREADER_STAPI=n
 # CARDREADER_STAPI5=n
-CARDREADER_STINGER=y
+# CARDREADER_STINGER=n
 "
 
 usage() {
@@ -76,20 +78,20 @@ usage() {
 "OSCam config
 Usage: `basename $0` [parameters]
 
- -g, --gui                 Start interactive configuration
+ -g, --gui                    Start interactive configuration
 
- -s, --show-enabled [param] Show enabled configuration options.
- -Z, --show-disabled [param] Show disabled configuration options.
- -S, --show-valid [param]  Show valid configuration options.
-                           Possible params: all, addons, protocols,
-                                            readers, card_readers
+ -s, --show-enabled [param]   Show enabled configuration options.
+ -Z, --show-disabled [param]  Show disabled configuration options.
+ -S, --show-valid [param]     Show valid configuration options.
+                              Possible params: all, addons, protocols,
+                                               readers, card_readers
 
- -l, --list-config         List active configuration variables.
- -e, --enabled [option]    Check if certain option is enabled.
- -d, --disabled [option]   Check if certain option is disabled.
+ -l, --list-config            List active configuration variables.
+ -e, --enabled [option]       Check if certain option is enabled.
+ -d, --disabled [option]      Check if certain option is disabled.
 
- -E, --enable [option]     Enable config option.
- -D, --disable [option]    Disable config option.
+ -E, --enable [option]        Enable config option.
+ -D, --disable [option]       Disable config option.
 
     The following [option]s enable or disable multiple settings.
       all          - Everything.
@@ -98,21 +100,39 @@ Usage: `basename $0` [parameters]
       readers      - All readers.
       card_readers - All card readers.
 
- -R, --restore             Restore default config.
+ -R, --restore                Restore default config.
 
- -v, --oscam-version       Display OSCam version.
- -r, --oscam-revision      Display OSCam SVN revision.
+ -cc, --create-cert [option]  Create a new self signed X.509 certificate and private key.
 
- -O, --detect-osx-sdk-version  Find where OS X SDK is located
+    The following [option]s in this order are supported:
+      ecdsa|rsa       - key type (default: ecdsa)
+      prime256v1|4096 - key length (default: prime256v1), any ecdsa curve or rsa length should work
+      ca              - create Root CA certificates
+      subject         - X.509 certificate subject e.g. 'My OSCam Distribution'
 
- -h, --help                Display this help text.
+ -cf, --cert-file [option]    Get filename of requested (cert|privkey) type.
+ -ci, --cert-info             Get a list of useful certificate information.
+ -cl, --add-cert [option]     Create symlinks to use a custom, pre-created set of X.509 certificate and private key.
+
+    The following [option]s in this order are mandatory:
+      certificate filename - relative/absolute path to certificate file
+      private key filename - relative/absolute path to private key file
+
+ -sm, --sign-marker           Get Oscam binary signature marker.
+ -um, --upx-marker            Get Oscam binary upx marker.
+ -v, --oscam-version          Display OSCam version.
+ -c, --oscam-commit           Display OSCam GIT short commit sha 8-digits.
+
+ -O, --detect-osx-sdk-version Find where OS X SDK is located
+
+ -h, --help                   Display this help text.
 
 Examples:
-  # Enable WEBIF and SSL
-  ./config.sh --enable WEBIF WITH_SSL
+  # Enable WEBIF and DVBAPI
+  ./config.sh --enable WEBIF HAVE_DVBAPI
 
-  # Disable WEBIF but enable WITH_SSL
-  ./config.sh --disable WEBIF --enable WITH_SSL
+  # Disable WEBIF but enable DVBAPI
+  ./config.sh --disable WEBIF --enable HAVE_DVBAPI
 
   # Restore defaults and disable WEBIF and READER_NAGRA
   ./config.sh --restore --disable WEBIF READER_NAGRA
@@ -125,6 +145,15 @@ Examples:
 
   # Disable all card readers except INTERNAL
   ./config.sh -D card_readers -E CARDREADER_INTERNAL
+
+  # Create new self signed private key and certificate with defaults
+  ./config.sh --create-cert
+
+  # Create new self signed private key and certificate with custom settings
+  ./config.sh --create-cert rsa 4096
+
+  # Create new Root CA with private key and certificate with custom settings
+  ./config.sh --create-cert ecdsa prime256v1 ca 'My OSCam Distribution'
 
 Available options:
        addons: $addons
@@ -139,6 +168,11 @@ OBJDIR=.
 
 # Use flags set by --use-flags parameter
 USE_FLAGS=
+
+# Used by --cert, --get-cert parameter
+CERT_DIR="./certs"
+CERT_PRIVATE_KEY="private.key"
+CERT_X509="certificate.crt"
 
 have_flag() {
 	for FLAG in $USE_FLAGS
@@ -246,6 +280,9 @@ write_enabled() {
 	do
 		enabled $OPT && printf "%s\n" $OPT >> $defined_file
 	done
+	# Handle USE_FLAG based features for webif template filtering
+	have_flag USE_SSL && printf "%s\n" WITH_SSL >> $defined_file
+	have_flag USE_PCSC && printf "%s\n" CARDREADER_PCSC >> $defined_file
 }
 
 valid_opt() {
@@ -302,6 +339,8 @@ update_deps() {
 	disabled_all $(get_opts readers) $(get_opts card_readers) WITH_EMU && disable_opt WITH_CARDREADER >/dev/null
 	disabled WEBIF && disable_opt WEBIF_LIVELOG >/dev/null
 	disabled WEBIF && disable_opt WEBIF_JQUERY >/dev/null
+	disabled WEBIF && disable_opt WEBIF_WIKI >/dev/null
+	have_flag USE_COMPRESS && disable_opt WITH_COMPRESS_WEBIF >/dev/null
 	enabled MODULE_CCCSHARE && enable_opt MODULE_CCCAM >/dev/null
 	enabled_any CARDREADER_DB2COM CARDREADER_MP35 CARDREADER_SC8IN1 CARDREADER_STINGER && enable_opt CARDREADER_PHOENIX >/dev/null
 	enabled CS_CACHEEX_AIO && enable_opt CS_CACHEEX >/dev/null
@@ -320,6 +359,7 @@ list_config() {
 	have_flag USE_COOLAPI2 && echo "CONFIG_WITH_COOLAPI2=y" || echo "# CONFIG_WITH_COOLAPI2=n"
 	have_flag USE_SU980 && echo "CONFIG_WITH_SU980=y" || echo "# CONFIG_WITH_SU980=n"
 	have_flag USE_AZBOX && echo "CONFIG_WITH_AZBOX=y" || echo "# CONFIG_WITH_AZBOX=n"
+	have_flag USE_AMSMC && echo "CONFIG_WITH_AMSMC=y" || echo "# CONFIG_WITH_AMSMC=n"
 	have_flag USE_MCA && echo "CONFIG_WITH_MCA=y" || echo "# CONFIG_WITH_MCA=n"
 	have_flag USE_LIBCRYPTO && echo "CONFIG_WITH_LIBCRYPTO=y" || echo "# CONFIG_WITH_LIBCRYPTO=n"
 	for OPT in $addons $protocols WITH_CARDREADER $readers
@@ -334,7 +374,8 @@ list_config() {
 			enabled $OPT && have_flag USE_AZBOX && echo "CONFIG_${OPT}_AZBOX=y" || echo "# CONFIG_${OPT}_AZBOX=n"
 			enabled $OPT && have_any_flags USE_COOLAPI USE_SU980 && echo "CONFIG_${OPT}_COOLAPI=y" || echo "# CONFIG_${OPT}_COOLAPI=n"
 			enabled $OPT && have_flag USE_COOLAPI2 && echo "CONFIG_${OPT}_COOLAPI2=y" || echo "# CONFIG_${OPT}_COOLAPI2=n"
-			enabled $OPT && not_have_all_flags USE_AZBOX USE_COOLAPI USE_COOLAPI2 USE_SU980 && echo "CONFIG_${OPT}_SCI=y" || echo "# CONFIG_${OPT}_SCI=n"
+			enabled $OPT && have_flag USE_AMSMC && echo "CONFIG_${OPT}_AMSMC=y" || echo "# CONFIG_${OPT}_AMSMC=n"
+			enabled $OPT && not_have_all_flags USE_AZBOX USE_COOLAPI USE_COOLAPI2 USE_SU980 USE_AMSMC && echo "CONFIG_${OPT}_SCI=y" || echo "# CONFIG_${OPT}_SCI=n"
 			continue
 		fi
 		if [ $OPT = CARDREADER_STAPI ]
@@ -354,7 +395,7 @@ list_config() {
 	have_flag USE_LIBUSB && echo "CONFIG_CARDREADER_SMART=y" || echo "# CONFIG_CARDREADER_SMART=n"
 	have_flag USE_PCSC && echo "CONFIG_CARDREADER_PCSC=y" || echo "# CONFIG_CARDREADER_PCSC=n"
 	# Extra modules/libraries
-	enabled_any MODULE_GBOX WEBIF && echo "CONFIG_LIB_MINILZO=y" || echo "# CONFIG_LIB_MINILZO=n"
+	enabled_any MODULE_GBOX WITH_COMPRESS_WEBIF && echo "CONFIG_LIB_MINILZO=y" || echo "# CONFIG_LIB_MINILZO=n"
 	not_have_flag USE_LIBCRYPTO && echo "CONFIG_LIB_AES=y" || echo "# CONFIG_LIB_AES=n"
 	enabled MODULE_CCCAM && echo "CONFIG_LIB_RC6=y" || echo "# CONFIG_LIB_RC6=n"
 	not_have_flag USE_LIBCRYPTO && enabled MODULE_CCCAM && echo "CONFIG_LIB_SHA1=y" || echo "# CONFIG_LIB_SHA1=n"
@@ -364,7 +405,7 @@ list_config() {
 	not_have_flag USE_LIBCRYPTO && enabled_any READER_CONAX READER_CRYPTOWORKS READER_NAGRA READER_NAGRA_MERLIN WITH_EMU && echo "CONFIG_LIB_BIGNUM=y" || echo "# CONFIG_LIB_BIGNUM=n"
 	enabled READER_NAGRA_MERLIN && echo "CONFIG_LIB_MDC2=y" || echo "# CONFIG_LIB_MDC2=n"
 	enabled READER_NAGRA_MERLIN && echo "CONFIG_LIB_FAST_AES=y" || echo "# CONFIG_LIB_FAST_AES=n"
-	enabled READER_NAGRA_MERLIN && echo "CONFIG_LIB_SHA256=y" || echo "# CONFIG_LIB_SHA256=n"
+	enabled_any READER_NAGRA_MERLIN WITH_SIGNING && echo "CONFIG_LIB_SHA256=y" || echo "# CONFIG_LIB_SHA256=n"
 	enabled_any READER_NAGRA READER_NAGRA_MERLIN && echo "CONFIG_READER_NAGRA_COMMON=y" || echo "# CONFIG_READER_NAGRA_COMMON=n"
 }
 
@@ -376,11 +417,22 @@ make_config_c() {
 		echo "const char *config_mak = \"CFG: openssl not found in PATH!\";"
 	else
 		echo "// This file is generated by ./config.sh --objdir $OBJDIR --make-config.mak"
+		printf "const char *config_ssl = \"$($OPENSSL version | head -n 1 | awk -F'(' '{ print $1 }' | xargs)\";\n\n"
 		echo "const char *config_mak ="
 		printf "  \"\\\nCFG: strings FILE | sed -n 's/^CFG~//p' | openssl enc -d -base64 | gzip -d\\\n\"\n"
 		gzip -9 < $OBJDIR/config.mak | $OPENSSL enc -base64 | while read LINE
 		do
 			printf "  \"CFG~%s\\\\n\"\n" "$LINE"
+		done
+		echo "  ;"
+	fi
+
+	if enabled WITH_SIGNING
+	then
+		printf "\nconst char *config_cert =\n"
+		cat $(cert_file 'cert') | while read LINE
+		do
+			printf "\"%s\\\\n\"\n" "$LINE"
 		done
 		echo "  ;"
 	fi
@@ -401,10 +453,11 @@ make_config_mak() {
 		[ $? != 0 ] && cat $TMPFILE > $OBJDIR/config.c
 	fi
 	rm -rf $TMPFILE
+	write_enabled
 }
 
 check_test() {
-	if [ "$(cat $tempfileconfig | grep "^#define $1 1$")" != "" ]; then
+	if [ "$(cat $configfile | grep "^#define $1 1$")" != "" ]; then
 		echo "on"
 	else
 		echo "off"
@@ -452,35 +505,34 @@ print_components() {
 	for i in $card_readers; do
 		printf "\t%-20s: %s\n" $i $(check_test "$i")
 	done
-
-	cp -f $tempfileconfig $configfile
 }
 
 menu_addons() {
 	${DIALOG} --checklist "\nChoose add-ons:\n " $height $width $listheight \
-		WEBIF				"Web Interface"							$(check_test "WEBIF") \
-		WEBIF_LIVELOG		"LiveLog"								$(check_test "WEBIF_LIVELOG") \
-		WEBIF_JQUERY		"Jquery onboard (if disabled webload)"	$(check_test "WEBIF_JQUERY") \
-		TOUCH				"Touch Web Interface"					$(check_test "TOUCH") \
-		WITH_SSL			"OpenSSL support"						$(check_test "WITH_SSL") \
-		HAVE_DVBAPI			"DVB API"								$(check_test "HAVE_DVBAPI") \
-		WITH_NEUTRINO		"Neutrino support"						$(check_test "WITH_NEUTRINO") \
-		READ_SDT_CHARSETS	"DVB API read-sdt charsets"				$(check_test "READ_SDT_CHARSETS") \
-		IRDETO_GUESSING		"Irdeto guessing"						$(check_test "IRDETO_GUESSING") \
-		CS_ANTICASC			"Anti cascading"						$(check_test "CS_ANTICASC") \
-		WITH_DEBUG			"Debug messages"						$(check_test "WITH_DEBUG") \
-		MODULE_MONITOR		"Monitor"								$(check_test "MODULE_MONITOR") \
-		WITH_LB				"Loadbalancing"							$(check_test "WITH_LB") \
-		CS_CACHEEX			"Cache exchange"						$(check_test "CS_CACHEEX") \
-		CS_CACHEEX_AIO			"Cache exchange aio (depend on Cache exchange)"			$(check_test "CS_CACHEEX_AIO") \
-		CW_CYCLE_CHECK		"CW Cycle Check"						$(check_test "CW_CYCLE_CHECK") \
-		LCDSUPPORT			"LCD support"							$(check_test "LCDSUPPORT") \
-		LEDSUPPORT			"LED support"							$(check_test "LEDSUPPORT") \
-		IPV6SUPPORT			"IPv6 support (experimental)"			$(check_test "IPV6SUPPORT") \
-		WITH_EMU			"Emulator support"						$(check_test "WITH_EMU") \
-		WITH_SOFTCAM		"Built-in SoftCam.Key"					$(check_test "WITH_SOFTCAM") \
-		WITH_ARM_NEON		"ARM Neon Support"						$(check_test "WITH_ARM_NEON") \
-		WITH_CARDLIST		"Cardlist support"						$(check_test "WITH_CARDLIST") \
+		WEBIF				"Web Interface"									$(check_test "WEBIF") \
+		WEBIF_LIVELOG		"LiveLog"										$(check_test "WEBIF_LIVELOG") \
+		WEBIF_JQUERY		"Jquery onboard (if disabled webload)"			$(check_test "WEBIF_JQUERY") \
+		WEBIF_WIKI			"Embedded wiki help system"						$(check_test "WEBIF_WIKI") \
+		WITH_COMPRESS_WEBIF	"Compress webpages"								$(check_test "WITH_COMPRESS_WEBIF") \
+		HAVE_DVBAPI			"DVB API"										$(check_test "HAVE_DVBAPI") \
+		WITH_EXTENDED_CW	"DVB API EXTENDED CW API"						$(check_test "WITH_EXTENDED_CW") \
+		WITH_NEUTRINO		"Neutrino support"								$(check_test "WITH_NEUTRINO") \
+		READ_SDT_CHARSETS	"DVB API read-sdt charsets"						$(check_test "READ_SDT_CHARSETS") \
+		CS_ANTICASC			"Anti cascading"								$(check_test "CS_ANTICASC") \
+		WITH_DEBUG			"Debug messages"								$(check_test "WITH_DEBUG") \
+		MODULE_MONITOR		"Monitor"										$(check_test "MODULE_MONITOR") \
+		WITH_LB				"Loadbalancing"									$(check_test "WITH_LB") \
+		CS_CACHEEX			"Cache exchange"								$(check_test "CS_CACHEEX") \
+		CS_CACHEEX_AIO		"Cache exchange aio (depend on Cache exchange)"	$(check_test "CS_CACHEEX_AIO") \
+		CW_CYCLE_CHECK		"CW Cycle Check"								$(check_test "CW_CYCLE_CHECK") \
+		LCDSUPPORT			"LCD support"									$(check_test "LCDSUPPORT") \
+		LEDSUPPORT			"LED support"									$(check_test "LEDSUPPORT") \
+		IPV6SUPPORT			"IPv6 support (experimental)"					$(check_test "IPV6SUPPORT") \
+		WITH_ARM_NEON		"ARM NEON (SIMD/MPE) support"					$(check_test "WITH_ARM_NEON") \
+		WITH_SIGNING		"Binary signing with X.509 certificate"			$(check_test "WITH_SIGNING") \
+		WITH_EMU			"Emulator support"								$(check_test "WITH_EMU") \
+		WITH_SOFTCAM		"Built-in SoftCam.Key"							$(check_test "WITH_SOFTCAM") \
+		WITH_CARDLIST		"Cardlist support"								$(check_test "WITH_CARDLIST") \
 		2> ${tempfile}
 
 	opt=${?}
@@ -505,6 +557,7 @@ menu_protocols() {
 		MODULE_PANDORA		"Pandora"			$(check_test "MODULE_PANDORA") \
 		MODULE_GHTTP		"Ghttp"				$(check_test "MODULE_GHTTP") \
 		MODULE_SCAM			"scam"				$(check_test "MODULE_SCAM") \
+		MODULE_STREAMRELAY	"Stream Relay"		$(check_test "MODULE_STREAMRELAY") \
 		2> ${tempfile}
 
 	opt=${?}
@@ -598,13 +651,135 @@ config_dialog() {
 			Readers) menu_readers ;;
 			CardReaders) menu_card_readers ;;
 			Save)
-				print_components
+				cp -f $tempfileconfig $configfile
 				update_deps
 				write_enabled
+				print_components
 				exit 0
 			;;
 		esac
+		cp -f $tempfileconfig $configfile
 	done
+}
+
+create_cert() {
+	# define certificate details
+	CERT_SUBJECT_DEFAULT="/CN=Private OSCam Self Signed Certificate"
+	CERT_DAYS=365
+
+	mkdir -p "$CERT_DIR"
+
+	# define certificate type
+	case "$1" in
+		'rsa')
+			CERT_TYPE="rsa"
+			[ -z $2 ] && CERT_ALGO="4096" || CERT_ALGO="$2"
+			PRIVATE_KEY_GEN="openssl genrsa -out "$CERT_DIR/$CERT_PRIVATE_KEY" ${CERT_ALGO}"
+			;;
+		'ecdsa'|*)
+			CERT_TYPE="ec -pkeyopt ec_paramgen_curve"
+			[ -z $2 ] && CERT_ALGO="prime256v1" || CERT_ALGO="$2"
+			PRIVATE_KEY_GEN="openssl ecparam -name ${CERT_ALGO} -genkey -noout -out "$CERT_DIR/$CERT_PRIVATE_KEY""
+			;;
+	esac
+
+	# custom subject
+	if [ -z "$4" ]; then
+		CERT_SUBJECT="$CERT_SUBJECT_DEFAULT"
+	else
+		for param in $*; do
+			i=$(( i + 1 ))
+			[ $i -ge 4 ] && CERT_SUBJECT="$CERT_SUBJECT$param "
+		done
+		CERT_SUBJECT="/CN=$(echo "$CERT_SUBJECT" | sed 's/[[:space:]]*$//' | sed 's/CN=//g')"
+	fi
+
+	if [ ! -f "$CERT_DIR/$CERT_PRIVATE_KEY" ] || [ ! -f "$CERT_DIR/$CERT_X509" ]; then
+		# create X.509 V3 extensions file
+		printf "authorityKeyIdentifier=keyid,issuer\nbasicConstraints=CA:FALSE\nkeyUsage = digitalSignature, nonRepudiation, keyEncipherment, dataEncipherment\n" > "$CERT_DIR/v3.ext"
+
+		if [ "$3" != 'ca' ]; then
+			# create self signed certificate and private key
+			openssl req -nodes -x509 -utf8 -sha256 -newkey ${CERT_TYPE}:${CERT_ALGO} -addext "$(grep keyUsage "$CERT_DIR/v3.ext")" -keyout "$CERT_DIR/$CERT_PRIVATE_KEY" -out "$CERT_DIR/$CERT_X509" -days $CERT_DAYS -subj "${CERT_SUBJECT}"
+		else
+			if [ ! -f "$CERT_DIR/root-ca-$CERT_PRIVATE_KEY" ] || [ ! -f "$CERT_DIR/root-ca-$CERT_X509" ]; then
+				# create Root CA, CA certificate and private key
+				openssl req -nodes -x509 -utf8 -sha256 -newkey ${CERT_TYPE}:${CERT_ALGO} -extensions v3_ca -keyout "$CERT_DIR/root-ca-$CERT_PRIVATE_KEY" -out "$CERT_DIR/root-ca-$CERT_X509" -days $(($CERT_DAYS * 10)) -subj "$(echo "$CERT_SUBJECT" | sed "s/ Self Signed Certificate//g") Root CA"
+			fi
+
+			# create private key
+			$($PRIVATE_KEY_GEN)
+
+			# create csr
+			openssl req -new -utf8 -sha256 -key "$CERT_DIR/$CERT_PRIVATE_KEY" -out "$CERT_DIR/$CERT_X509".csr -subj "$(echo "$CERT_SUBJECT" | sed "s/Self Signed Certificate/CA Certificate/g")"
+
+			# issue new certificate by Root CA
+			openssl x509 -req -nameopt utf8 -sha256 -in "$CERT_DIR/$CERT_X509".csr -extfile "$CERT_DIR/v3.ext" -CA "$CERT_DIR/root-ca-$CERT_X509" -CAkey "$CERT_DIR/root-ca-$CERT_PRIVATE_KEY" -CAcreateserial -out "$CERT_DIR/$CERT_X509" -days $CERT_DAYS
+
+			# chain Root CA and CA certificate
+			cat "$CERT_DIR/$CERT_X509" "$CERT_DIR/root-ca-$CERT_X509" > "$CERT_DIR/$CERT_X509.chained"
+			mv "$CERT_DIR/$CERT_X509.chained" "$CERT_DIR/$CERT_X509"
+		fi
+		# cleanup
+		rm -f "$CERT_DIR/$CERT_X509".csr "$CERT_DIR/v3.ext"
+	else
+		echo "Private Key and/or Certificates still exists in $(realpath "$(pwd)/$CERT_DIR")!" 1>&2
+		return 1
+	fi
+}
+
+add_cert() {
+	if [ ! -f "$1" ] || [ ! -f "$2" ]; then
+		echo "At least one of the provided files was not found!" 1>&2
+		return 1
+	else
+		mkdir -p "$CERT_DIR"
+		# Symlink certificate
+		ln -sf "$1" "$CERT_DIR/$CERT_X509"
+		# Symlink private key
+		ln -sf "$2" "$CERT_DIR/$CERT_PRIVATE_KEY"
+	fi
+}
+
+cert_file() {
+	case "$1" in
+		'cert')
+			CHECK_FILE="$CERT_DIR/$CERT_X509"
+			HINT="Certificate"
+			;;
+		'privkey')
+			CHECK_FILE="$CERT_DIR/$CERT_PRIVATE_KEY"
+			HINT="Private Key"
+			;;
+	esac
+
+	if [ -f "$CHECK_FILE" ]; then
+		echo "$(realpath "$CHECK_FILE")"
+		return 0;
+	else
+		echo "$HINT file not found in $(realpath $(pwd)/$CERT_DIR)!" 1>&2
+		return 1;
+	fi
+}
+
+cert_info() {
+	if [ -f "$CERT_DIR/$CERT_X509" ]; then
+		DATE=$(hash gdate 2>/dev/null && printf 'gdate' || printf 'date')
+		for attrib in 'Subject' 'Issuer' 'Not Before' 'Not After' 'Public Key Algorithm'\
+					'Public-Key' 'ASN1 OID' 'NIST CURVE' 'Exponent' 'Signature Algorithm'; do
+			if [ "$attrib" = 'Not Before' ]; then
+				openssl x509 -in "$CERT_DIR/$CERT_X509" -noout -nameopt oneline,-esc_msb -startdate | awk -F '=' '{print $2}' | $DATE +"%d.%m.%Y %H:%M:%S" -f - | xargs -0 printf "$attrib: %s" 2>/dev/null
+			elif [ "$attrib" = 'Not After' ]; then
+				openssl x509 -in "$CERT_DIR/$CERT_X509" -noout -nameopt oneline,-esc_msb -enddate | awk -F '=' '{print $2}' | $DATE +"%d.%m.%Y %H:%M:%S" -f - | xargs -0 printf "$attrib: %s" 2>/dev/null
+			else
+				openssl x509 -in "$CERT_DIR/$CERT_X509" -text -noout -nameopt oneline,-esc_msb | grep -m1 "$attrib" | xargs -0 printf "%s" | awk '{$1=$1};1'
+			fi
+		done
+		return 0
+	else
+		echo "$HINT file not found in $(realpath $(pwd)/$CERT_DIR)!" 1>&2
+		return 1
+	fi
 }
 
 # Change working directory to the directory where the script is
@@ -711,27 +886,106 @@ do
 		disabled $2 && echo "Y" && exit 0 || echo "N" && exit 1
 		break
 	;;
+	'-cc'|'--create-cert')
+		shift
+		create_cert $@
+		exit $?
+		;;
+	'-cl'|'--add-cert')
+		shift
+		add_cert $@
+		exit $?
+		;;
+	'-cf'|'--cert-file')
+		shift
+		cert_file $1
+		exit $?
+		;;
+	'-ci'|'--cert-info')
+		cert_info
+		exit $?
+		;;
+	'-sm'|'--sign-marker')
+		obsm=`grep '^#define OBSM' oscam-signing.h | cut -d\" -f2`
+		echo $obsm
+		break
+	;;
+	'-um'|'--upx-marker')
+		upxm=`grep '^#define UPXM' oscam-signing.h | cut -d\" -f2`
+		echo $upxm
+		break
+	;;
 	'-v'|'--oscam-version')
-		grep CS_VERSION globals.h | cut -d\" -f2
+		version=`grep '^#define CS_VERSION' globals.h | cut -d\" -f2`
+		emuversion=`grep EMU_VERSION module-emulator-osemu.h | awk '{ print $3 }'`
+		echo $version-$emuversion
+		break
+	;;
+	'--submodule')
+		shift
+		name="$1"
+		if [ ! -f .gitmodules ]; then
+			exit 0
+		fi
+		# If no name given, process all submodules
+		if [ -z "$name" ]; then
+			for sm in `grep '^\[submodule "' .gitmodules | sed 's/.*"\(.*\)".*/\1/'`; do
+				$0 --submodule "$sm"
+			done
+			exit 0
+		fi
+		# Extract submodule section from .gitmodules
+		section=`sed -n "/\[submodule \"$name\"\]/,/^\[/p" .gitmodules | grep ' = '`
+		# Check if submodule is needed based on depends config option
+		depends=`echo "$section" | grep 'depends = ' | sed 's/.*depends = //'`
+		if [ -n "$depends" ]; then
+			enabled $depends || exit 0
+		fi
+		if [ "`git rev-parse --show-toplevel 2>/dev/null`" = "`pwd`" ]; then
+			if echo "$section" | grep -q 'branch = '; then
+				echo "Updating git submodule '$name' (tracking)..."
+				git submodule update --init --remote "$name" || {
+					echo "Warning: failed to update submodule. Using existing version." >&2
+				}
+			else
+				echo "Updating git submodule '$name' (pinned)..."
+				git submodule update --init "$name" || {
+					echo "Warning: failed to update submodule. Using existing version." >&2
+				}
+			fi
+		else
+			url=`echo "$section" | grep 'url = ' | sed 's/.*url = //'`
+			if [ -z "$url" ]; then
+				echo "Error: submodule '$name' not found in .gitmodules" >&2
+				exit 1
+			fi
+			echo "Fetching $name repository..."
+			rm -rf "$name"
+			git clone --depth 1 "$url" "$name" || {
+				echo "Error: failed to clone $name repository." >&2
+				exit 1
+			}
+		fi
 		break
 	;;
 	'-r'|'--oscam-revision')
 		revision=$(echo $(git rev-list --count HEAD 2>/dev/null; git rev-list --all --max-count=1 2>/dev/null | cut -c1-7) | sed -e "s| |+|g")
 		if [ -n "$revision" ]; then
-			revision="git+$revision+svn$(cat .trunk-svn)+emu$(grep EMU_VERSION module-emulator-osemu.h | awk '{ print $3 }')"
+			revision="git+$revision+svn$(grep "^#define CS_VERSION" globals.h | cut -d\" -f2 | sed "s/.*-//")+emu$(grep EMU_VERSION module-emulator-osemu.h | awk '{ print $3 }')"
 		else
 			revision=$(svn info 2>/dev/null | grep Revision | cut -d ' ' -f 2)
 			if [ -n "$revision" ]; then
-				revision="git+$revision+UNKNOWN+svn$(cat .trunk-svn)+emu$(grep EMU_VERSION module-emulator-osemu.h | awk '{ print $3 }')"
+				revision="git+$revision+UNKNOWN+svn$(grep "^#define CS_VERSION" globals.h | cut -d\" -f2 | sed "s/.*-//")+emu$(grep EMU_VERSION module-emulator-osemu.h | awk '{ print $3 }')"
 			else
-				revision="git+UNKNOWN+UNKNOWN+svn$(cat .trunk-svn)+emu$(grep EMU_VERSION module-emulator-osemu.h | awk '{ print $3 }')"
+				revision="git+UNKNOWN+UNKNOWN+svn$(grep "^#define CS_VERSION" globals.h | cut -d\" -f2 | sed "s/.*-//")+emu$(grep EMU_VERSION module-emulator-osemu.h | awk '{ print $3 }')"
 			fi
 		fi
 		echo $revision
 		break
 	;;
-	'--emu-version')
-		grep EMU_VERSION module-emulator-osemu.h | awk '{ print $3 }'
+	'-c'|'--oscam-commit')
+		sha=`git log --no-merges 2>/dev/null | sed -n 1p | cut -d ' ' -f2 | cut -c1-8`
+		echo $sha
 		break
 	;;
 	'-O'|'--detect-osx-sdk-version')

@@ -78,9 +78,8 @@ static void account_allowedprotocols_fn(const char *token, char *value, void *se
 		account->allowedprotocols = 0;
 		if(cs_strlen(value) > 3)
 		{
-			int i;
 			char *ptr, *saveptr1 = NULL;
-			for(i = 0, ptr = strtok_r(value, ",", &saveptr1); ptr; ptr = strtok_r(NULL, ",", &saveptr1), i++)
+			for(ptr = strtok_r(value, ",", &saveptr1); ptr; ptr = strtok_r(NULL, ",", &saveptr1))
 			{
 				if(streq(ptr, "camd33"))        { account->allowedprotocols |= LIS_CAMD33TCP; }
 				else if(streq(ptr, "camd35"))   { account->allowedprotocols |= LIS_CAMD35UDP; }
@@ -160,7 +159,7 @@ static void account_expdate_fn(const char *token, char *value, void *setting, FI
 	{
 		if(!value[0])
 		{
-			account->expirationdate = (time_t)NULL;
+			account->expirationdate = (time_t)0;
 			return;
 		}
 		int i;
@@ -203,7 +202,7 @@ static void account_allowedtimeframe_fn(const char *token, char *value, void *se
 {
 	struct s_auth *account = setting;
 	int32_t i, j, t, startt, endt;
-	char *dest;
+	const char *dest;
 	uint8_t day_idx;
 	int32_t allowed[4];
 	uint32_t tempo = 0;
@@ -345,17 +344,41 @@ static void account_tuntab_fn(const char *token, char *value, void *setting, FIL
 
 void group_fn(const char *token, char *value, void *setting, FILE *f)
 {
-	uint64_t *grp = setting;
+	group_t *grp = setting;
 	if(value)
 	{
 		char *ptr1, *saveptr1 = NULL;
+		int32_t dropped = 0;
 		*grp = 0;
 		for(ptr1 = strtok_r(value, ",", &saveptr1); ptr1; ptr1 = strtok_r(NULL, ",", &saveptr1))
 		{
-			int32_t g;
-			g = atoi(ptr1);
-			if(g > 0 && g < 65)
-				{ *grp |= (((uint64_t)1) << (g - 1)); }
+			char *endptr = NULL;
+			long g;
+			char *group_str = trim(ptr1);
+
+			errno = 0;
+			g = strtol(group_str, &endptr, 10);
+
+			if(endptr == group_str || *endptr != '\0' || errno)
+			{
+				cs_log("WARNING: invalid %s entry '%s' ignored", token, group_str);
+				dropped++;
+				continue;
+			}
+
+			if(g <= 0 || g > GROUP_BITS)
+			{
+				cs_log("WARNING: %s entry '%s' out of range 1..%d ignored", token, group_str, GROUP_BITS);
+				dropped++;
+				continue;
+			}
+
+			*grp |= (((group_t)1) << ((int32_t)g - 1));
+		}
+
+		if(dropped)
+		{
+			cs_log("WARNING: %d invalid/out-of-range %s entr%s ignored", dropped, token, dropped > 1 ? "ies" : "y");
 		}
 		return;
 	}

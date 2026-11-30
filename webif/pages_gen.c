@@ -1,6 +1,6 @@
 /*
  * OSCam WebIf pages generator
- * Copyright (C) 2013-2015 Unix Solutions Ltd.
+ * Copyright (C) 2013 Unix Solutions Ltd.
  *
  * Authors: Georgi Chorbadzhiyski (gf@unixsol.org)
  *
@@ -31,9 +31,11 @@
 #include <inttypes.h>
 #include <libgen.h>
 
-#define USE_COMPRESSION 1
-
+#include "../config.h"
+#ifdef WITH_COMPRESS_WEBIF
 #include "../minilzo/minilzo.h"
+#define USE_COMPRESSION 1
+#endif
 
 #define MAX_TEMPLATES 512
 static char *index_filename = "pages_index.txt";
@@ -184,10 +186,10 @@ static void parse_index_file(char *filename)
 
 		if(deps && strlen(deps) && is_defined){
 			if(strstr(deps, ",")){
-				int i,def_found=0;
+				int def_found=0;
 				char *ptr, *saveptr1 = NULL;
 				char *deps_sep = strdup(deps);
-	 			for(i = 0, ptr = strtok_r(deps_sep, ",", &saveptr1); ptr; ptr = strtok_r(NULL, ",", &saveptr1), i++)
+	 			for(ptr = strtok_r(deps_sep, ",", &saveptr1); ptr; ptr = strtok_r(NULL, ",", &saveptr1))
 	 			{
 					if(strstr((char *)is_defined, ptr))
 	 					{ def_found = 1; }
@@ -470,9 +472,10 @@ int main(void)
 	int r = lzo1x_1_compress(data, in_len, out, &out_len, wrkmem);
 	if(r == LZO_E_OK)
 	{
-		printf("GEN\tCompressed %lu template bytes into %lu bytes. %ld saved bytes (%.2f%%).\n",
-			   (unsigned long)in_len, (unsigned long)out_len,
-			   (long)in_len - (long)out_len, 100 - ((float)out_len / in_len) * 100);
+		int64_t saved_bytes = (int64_t)in_len - (int64_t)out_len;
+		printf("GEN\tCompressed %lu template bytes into %lu bytes. %" PRId64 " saved bytes (%.2f%%).\n",
+				(unsigned long)in_len, (unsigned long)out_len,
+				saved_bytes, 100 - ((float)out_len / in_len) * 100);
 	}
 	else
 	{

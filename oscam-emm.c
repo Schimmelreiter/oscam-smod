@@ -52,6 +52,9 @@ static int8_t do_simple_emm_filter(struct s_reader *rdr, const struct s_cardsyst
 	// Call cardsystems emm filter
 	csystem->get_emm_filter(rdr, &dmx_filter, &filter_count);
 
+	if(!dmx_filter)
+		{ return 0; }
+
 	// Only check matching emmtypes:
 	uint8_t org_emmtype;
 	if(ep->type == UNKNOWN)
@@ -156,7 +159,8 @@ static void reader_log_emm(struct s_reader *reader, EMM_PACKET *ep, int32_t coun
 
 int32_t emm_reader_match(struct s_reader *reader, uint16_t caid, uint32_t provid)
 {
-	int32_t i;
+	int32_t i, j;
+	FTAB *ftab = &reader->ftab;
 
 	// if physical reader a card needs to be inserted
 	if(!is_network_reader(reader) && reader->card_status != CARD_INSERTED)
@@ -165,6 +169,7 @@ int32_t emm_reader_match(struct s_reader *reader, uint16_t caid, uint32_t provid
 	if(reader->audisabled)
 		{ return 0; }
 
+#ifdef READER_NAGRA_MERLIN
 	if(reader->cwpkcaid_length && reader->nuid_length)
 	{
 		uint8_t check[1];
@@ -174,8 +179,23 @@ int32_t emm_reader_match(struct s_reader *reader, uint16_t caid, uint32_t provid
 			return 1;
 		}
 	}
+#endif
 
-	if(reader->caid != caid)
+	uint16_t emmcaid;
+	if(reader->caid == 0x186D)
+	{
+		emmcaid = reader->caid - 0x03;
+	}
+	else if (reader->caid == 0x1856)
+	{
+		emmcaid = reader->caid + 0x28;
+	}
+	else
+	{
+		emmcaid = reader->caid;
+	}
+
+	if(emmcaid != caid)
 	{
 		int caid_found = 0;
 		if (!reader->csystem)
@@ -183,13 +203,13 @@ int32_t emm_reader_match(struct s_reader *reader, uint16_t caid, uint32_t provid
 		for(i = 0; reader->csystem->caids[i]; i++)
 		{
 			uint16_t cs_caid = reader->csystem->caids[i];
-			if (reader->caid && cs_caid == caid)
+			if (emmcaid && cs_caid == caid)
 			{
 				caid_found = 1;
 				break;
 			}
 
-			if ((reader->caid == 0) && chk_ctab_ex(caid, &reader->ctab))
+			if ((emmcaid == 0) && chk_ctab_ex(caid, &reader->ctab))
 			{
 				caid_found = 1;
 				break;
@@ -198,7 +218,7 @@ int32_t emm_reader_match(struct s_reader *reader, uint16_t caid, uint32_t provid
 		}
 		if(!caid_found)
 		{
-			rdr_log_dbg(reader, D_EMM, "reader_caid %04X != emmpid caid %04X -> SKIP!", reader->caid, caid);
+			rdr_log_dbg(reader, D_EMM, "reader_caid %04X != emmpid caid %04X -> SKIP!", emmcaid, caid);
 			return 0;
 		}
 	}
@@ -270,6 +290,20 @@ int32_t emm_reader_match(struct s_reader *reader, uint16_t caid, uint32_t provid
 		}
 
 		rdr_log_dbg(reader, D_EMM, "reader provid %06X no match with emm provid %06X -> SKIP!", prid, provid);
+	}
+
+	if(ftab->nfilts)
+	{
+		for(j = 0; j < ftab->filts[0].nprids; j++)
+		{
+			prid = ftab->filts[0].prids[j];
+
+			if(prid == provid)
+			{
+				rdr_log_dbg(reader, D_EMM, "reader provid %06X matching with emm provid %06X -> SEND!", prid, provid);
+				return 1;
+			}
+		}
 	}
 	return 0;
 }
@@ -494,15 +528,16 @@ void do_emm(struct s_client *client, EMM_PACKET *ep)
 
 		int32_t is_blocked = 0;
 
+#ifdef READER_VIDEOGUARD
 		if (aureader->fix_07 == 1 && ep->type == UNIQUE)
 		{
-			if((caid == 0x098D || caid == 0x098C || caid == 0x09C4) && ep->emm[1] == 0x70 && (ep->emm[8] * 0x100 + ep->emm[9] != 0x200))
+			if((caid == 0x098D || caid == 0x098C) && ep->emm[1] == 0x70 && (ep->emm[8] * 0x100 + ep->emm[9] != 0x200))
 			{
 				rdr_log(aureader,"emmtype 0x%04X marked as unknown for caid 0x%04X", (ep->emm[8] * 0x100 + ep->emm[9]),caid);
 				ep->type = UNKNOWN;
 			}
 
-			if((caid == 0x098D || caid == 0x098C || caid == 0x09C4) && ep->emm[1] == 0 && (ep->emm[4] * 0x100 + ep->emm[5] != 0x200))
+			if((caid == 0x098D || caid == 0x098C) && ep->emm[1] == 0 && (ep->emm[4] * 0x100 + ep->emm[5] != 0x200))
 			{
 				rdr_log(aureader,"emmtype 0x%04X marked as unknown for caid 0x%04X", (ep->emm[4] * 0x100 + ep->emm[5]),caid);
 				ep->type = UNKNOWN;
@@ -520,6 +555,7 @@ void do_emm(struct s_client *client, EMM_PACKET *ep)
 				ep->type = UNKNOWN;
 			}
 		}
+#endif
 
 #ifdef READER_CRYPTOWORKS
 		if ((ep->type == GLOBAL) && ((caid == 0x0D96) || (caid == 0x0D98)) && ((aureader->blockemm & EMM_GLOBAL) != EMM_GLOBAL) && ((aureader->blockemm & EMM_SHARED) != EMM_SHARED) && (aureader->needsglobalfirst == 1))

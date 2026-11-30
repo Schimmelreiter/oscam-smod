@@ -1,6 +1,7 @@
 ##TPLHEADERSHORT##
 	<script type="text/javascript">
 		var oscamconf = 'server';
+##WIKIINTERNALVAR##
 	</script>
 ##TPLBODY##
 ##TPLMENU##
@@ -14,7 +15,8 @@
 			<TR><TD><A>Description:</A></TD><TD><input name="description" type="text" maxlength="256" value="##DESCRIPTION##"></TD></TR>
 			<TR><TD><A>Enable:</A></TD><TD><input name="enable" type="hidden" value="0"><input name="enable" type="checkbox" value="1" ##ENABLED##><label></label></TD></TR>
 			<TR><TD><A>Device:</A></TD><TD><input name="device" type="text" maxlength="127" value="##DEVICE##"></TD></TR>
-			<TR><TD><A>Group:</A></TD><TD><input name="group" class="longer" type="text" maxlength="155" value="##GRP##"> Valid values 1-64</TD></TR>
+##TPLREADERCONFIGIPV6BIT##
+			<TR><TD><A>Group:</A></TD><TD><input name="group" class="longer" type="text" maxlength="##GROUPMAXINPUT##" value="##GRP##"> Valid values 1-##GROUPMAX##</TD></TR>
 			<TR><TD><A>Fallback:</A></TD><TD><input name="fallback" type="hidden" value="0"><input name="fallback" type="checkbox" value="1" ##FALLBACKCHECKED##><label></label></TD></TR>
 			<TR><TD><A>Fallback per caid:</A></TD><TD><textarea name="fallback_percaid" rows="3" class="bt">##FALLBACK_PERCAID##</textarea></TD></TR>
 ##TPLREADERCONFIGLBWEIGHT##
@@ -47,6 +49,17 @@
 					</TABLE>
 				</TD>
 			</TR>
+			<TR><TD><A>Max parallel:</A></TD>
+				<TD CLASS="invisible">
+					<TABLE>
+						<TR>
+							<TD><input name="maxparallel" class="short" type="text" maxlength="3" value="##MAXPARALLEL##"></TD>
+							<TD><A>Zapping factor:</A> <input name="parallelfactor" class="short" type="text" maxlength="5" value="##PARALLELFACTOR##"></TD>
+							<TD><A>Timeout:</A> <input name="paralleltimeout" class="short" type="text" maxlength="5" value="##PARALLELTIMEOUT##"> ms</TD>
+						</TR>
+					</TABLE>
+				</TD>
+			</TR>
 			<TR><TD><A>ECM not found limit:</A></TD><TD><input name="ecmnotfoundlimit" class="medium" type="text" maxlength="6" value="##ECMNOTFOUNDLIMIT##"></TD></TR>
 			<TR><TD><A>ECM whitelist:</A></TD><TD><textarea name="ecmwhitelist" rows="2" class="bt">##ECMWHITELIST##</textarea></TD></TR>
 			<TR><TD><A>ECM HeaderWhitelist:</A></TD><TD><textarea name="ecmheaderwhitelist" rows="2" class="bt">##ECMHEADERWHITELIST##</textarea></TD></TR>
@@ -54,28 +67,30 @@
 			<TR><TD><A>Skip CWs checksum test:</A></TD><TD><input name="disablecrccws" type="hidden" value="0"><input name="disablecrccws" type="checkbox" value="1" ##DISABLECRCCWSCHECKED##></TD></TR>
 			<TR><TD><A>Skip CWs checksum test only for:</A></TD><TD><textarea name="disablecrccws_only_for" rows="3" class="bt">##IGN_CHKSUM_ONLYFOR##</textarea></TD></TR>
 			<TR><TD><A>Emmcache:</A></TD><TD><input name="emmcache" class="medium" type="text" maxlength="10" value="##EMMCACHE##"></TD></TR>
-			<TR><TD><A data-p="saveemm-u">Saveemm:</A></TD>
+			<TR><TD>Saveemm:</TD>
 				<TD CLASS="invisible">
 					<TABLE>
 						<TR>
-							<TD><input name="saveemm-unknown" type="hidden" value="0"><input name="saveemm-unknown" type="checkbox" value="1" ##SAVEEMMUNKNOWNCHK##><label>unknown</label></TD>
-							<TD><input name="saveemm-u" type="hidden" value="0"><input name="saveemm-u" type="checkbox" value="1" ##SAVEEMMUNIQCHK##><label>unique</label></TD>
-							<TD><input name="saveemm-s" type="hidden" value="0"><input name="saveemm-s" type="checkbox" value="1" ##SAVEEMMSHAREDCHK##><label>shared</label></TD>
-							<TD><input name="saveemm-g" type="hidden" value="0"><input name="saveemm-g" type="checkbox" value="1" ##SAVEEMMGLOBALCHK##><label>global</label></TD>
+							<TD><A>unknown:</A></TD><TD><input name="saveemm-unknown" type="hidden" value="0"><input name="saveemm-unknown" type="checkbox" value="1" ##SAVEEMMUNKNOWNCHK##></TD>
+							<TD><A>unique:</A></TD><TD><input name="saveemm-u" type="hidden" value="0"><input name="saveemm-u" type="checkbox" value="1" ##SAVEEMMUNIQCHK##></TD>
+							<TD><A>shared:</A></TD><TD><input name="saveemm-s" type="hidden" value="0"><input name="saveemm-s" type="checkbox" value="1" ##SAVEEMMSHAREDCHK##></TD>
+							<TD><A>global:</A></TD><TD><input name="saveemm-g" type="hidden" value="0"><input name="saveemm-g" type="checkbox" value="1" ##SAVEEMMGLOBALCHK##></TD>
 						</TR>
 					</TABLE>
 				</TD>
-			<TR><TD><A data-p="blockemm-u">Blockemm:</A></TD>
+			</TR>
+			<TR><TD>Blockemm:</TD>
 				<TD CLASS="invisible">
 					<TABLE>
 						<TR>
-							<TD><input name="blockemm-unknown" type="hidden" value="0"><input name="blockemm-unknown" type="checkbox" value="1" ##BLOCKEMMUNKNOWNCHK##><label>unknown</label></TD>
-							<TD><input name="blockemm-u" type="hidden" value="0"><input name="blockemm-u" type="checkbox" value="1" ##BLOCKEMMUNIQCHK##><label>unique</label></TD>
-							<TD><input name="blockemm-s" type="hidden" value="0"><input name="blockemm-s" type="checkbox" value="1" ##BLOCKEMMSHAREDCHK##><label>shared</label></TD>
-							<TD><input name="blockemm-g" type="hidden" value="0"><input name="blockemm-g" type="checkbox" value="1" ##BLOCKEMMGLOBALCHK##><label>global</label></TD>
+							<TD><A>unknown:</A></TD><TD><input name="blockemm-unknown" type="hidden" value="0"><input name="blockemm-unknown" type="checkbox" value="1" ##BLOCKEMMUNKNOWNCHK##></TD>
+							<TD><A>unique:</A></TD><TD><input name="blockemm-u" type="hidden" value="0"><input name="blockemm-u" type="checkbox" value="1" ##BLOCKEMMUNIQCHK##></TD>
+							<TD><A>shared:</A></TD><TD><input name="blockemm-s" type="hidden" value="0"><input name="blockemm-s" type="checkbox" value="1" ##BLOCKEMMSHAREDCHK##></TD>
+							<TD><A>global:</A></TD><TD><input name="blockemm-g" type="hidden" value="0"><input name="blockemm-g" type="checkbox" value="1" ##BLOCKEMMGLOBALCHK##></TD>
 						</TR>
 					</TABLE>
 				</TD>
+			</TR>
 			<TR><TD><A>Block EMM by Len:</A></TD><TD><input name="blockemm-bylen" type="text" maxlength="256" value="##BLOCKEMMBYLEN##"></TD></TR>
 ##READERCONFIGSIDINS##
 			<TR><TH COLSPAN="2">Reader specific settings for protocol ##PROTOCOL##</TH></TR>

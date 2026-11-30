@@ -11,8 +11,6 @@
 #include "minilzo/minilzo.h"
 #endif
 
-extern uint8_t cs_http_use_utf8;
-
 /* struct template templates[] that comes from webif/pages.c is recreated as
 	struct tpl tpls[] because we need to add additional fields such as tpl_name_hash
 	and possibly preprocess templates[] struct before using it. */
@@ -360,9 +358,6 @@ char *tpl_getUnparsedTpl(const char *name, int8_t removeHeader, const char *subd
 		char path[255];
 		if((cs_strlen(tpl_getFilePathInSubdir(tpl_path, subdir, name, ".tpl", path, 255)) > 0 && file_exists(path))
 				|| (cs_strlen(subdir) > 0
-#ifdef TOUCH
-					&& strcmp(subdir, TOUCH_SUBDIR)
-#endif
 					&& cs_strlen(tpl_getFilePathInSubdir(tpl_path, ""    , name, ".tpl", path, 255)) > 0 && file_exists(path)))
 		{
 			FILE *fp;
@@ -403,6 +398,7 @@ char *tpl_getUnparsedTpl(const char *name, int8_t removeHeader, const char *subd
 											check_conf(CARDREADER_DRECAS, ptr2);
 											check_conf(CARDREADER_INTERNAL_AZBOX, ptr2);
 											check_conf(CARDREADER_INTERNAL_COOLAPI, ptr2);
+											check_conf(CARDREADER_INTERNAL_AMSMC, ptr2);
 											check_conf(CARDREADER_INTERNAL_SCI, ptr2);
 											check_conf(CARDREADER_SC8IN1, ptr2);
 											check_conf(CARDREADER_MP35, ptr2);
@@ -414,15 +410,15 @@ char *tpl_getUnparsedTpl(const char *name, int8_t removeHeader, const char *subd
 											check_conf(CARDREADER_STAPI5, ptr2);
 											check_conf(WEBIF_LIVELOG, ptr2);
 											check_conf(WEBIF_JQUERY, ptr2);
-											check_conf(TOUCH, ptr2);
+											check_conf(WITH_COMPRESS_WEBIF, ptr2);
 											check_conf(CS_ANTICASC, ptr2);
 											check_conf(CS_CACHEEX, ptr2);
 											check_conf(CS_CACHEEX_AIO, ptr2);
 											check_conf(HAVE_DVBAPI, ptr2);
+											check_conf(WITH_EXTENDED_CW, ptr2);
 											check_conf(WITH_NEUTRINO, ptr2);
 											check_conf(READ_SDT_CHARSETS, ptr2);
 											check_conf(IPV6SUPPORT, ptr2);
-											check_conf(IRDETO_GUESSING, ptr2);
 											check_conf(LCDSUPPORT, ptr2);
 											check_conf(LEDSUPPORT, ptr2);
 											check_conf(MODULE_CAMD33, ptr2);
@@ -594,7 +590,7 @@ int32_t tpl_saveIncludedTpls(const char *path)
 		{
 			if(strncmp(tpl->tpl_name, "IC", 2) != 0)
 			{
-				fprintf(fp, "<!--OSCam;%d;%s;%s;%s-->\n", crc32(0, (uint8_t *)tpl->tpl_data, tpl->tpl_data_len), CS_VERSION, CS_SVN_VERSION, tpl->tpl_deps);
+				fprintf(fp, "<!--OSCam;%d;%s;%s-->\n", crc32(0, (uint8_t *)tpl->tpl_data, tpl->tpl_data_len), CS_VERSION, tpl->tpl_deps);
 			}
 			fwrite(tpl->tpl_data, tpl->tpl_data_len, 1, fp);
 			fclose(fp);
@@ -644,7 +640,7 @@ void tpl_checkOneDirDiskRevisions(const char *subdir)
 				else { error = 0; }
 			}
 			else { cs_log("WARNING: Your http disk template %s is in the old template format without revision info. Please consider upgrading it!", path); }
-			if(error) { cs_log("If you are sure that it is current, add the following line at the beginning of the template to suppress this warning: <!--OSCam;%lu;%s;%s;%s-->", curchecksum, CS_VERSION, CS_SVN_VERSION, ifdefs); }
+			if(error) { cs_log("If you are sure that it is current, add the following line at the beginning of the template to suppress this warning: <!--OSCam;%lu;%s;%s-->", curchecksum, CS_VERSION, ifdefs); }
 			NULLFREE(tplorg);
 		}
 	}
@@ -655,39 +651,40 @@ void tpl_checkDiskRevisions(void)
 {
 	char subdir[255];
 	char dirpath[255];
+	int n;
 	if(cfg.http_tpl)
 	{
 		tpl_checkOneDirDiskRevisions("");
-		DIR *hdir;
-		struct dirent entry;
-		struct dirent *result;
 		struct stat s;
-		if((hdir = opendir(cfg.http_tpl)) != NULL)
+		struct dirent **entries;
+		n = scandir(cfg.http_tpl, &entries, NULL, NULL);
+		if(n==-1)
+			return;
+		while(n--)
 		{
-			while(cs_readdir_r(hdir, &entry, &result) == 0 && result != NULL)
+			if(strcmp(".", entries[n]->d_name) == 0 || strcmp("..", entries[n]->d_name) == 0)
 			{
-				if(strcmp(".", entry.d_name) == 0 || strcmp("..", entry.d_name) == 0)
+				free(entries[n]);
+				continue;
+			}
+			snprintf(dirpath, 255, "%.31s%.31s", cfg.http_tpl, entries[n]->d_name);
+			if(stat(dirpath, &s) == 0)
+			{
+				if(s.st_mode & S_IFDIR)
 				{
-					continue;
-				}
-				snprintf(dirpath, 255, "%.31s%.31s", cfg.http_tpl, entry.d_name);
-				if(stat(dirpath, &s) == 0)
-				{
-					if(s.st_mode & S_IFDIR)
-					{
-						snprintf(subdir, 255,
+					snprintf(subdir, 255,
 #ifdef WIN32
-								 "%s\\"
+							 "%s\\"
 #else
-								 "%.253s/"
+							 "%.253s/"
 #endif
-								 , entry.d_name);
-						tpl_checkOneDirDiskRevisions(subdir);
-					}
+							 , entries[n]->d_name);
+					tpl_checkOneDirDiskRevisions(subdir);
 				}
 			}
-			closedir(hdir);
+			free(entries[n]);
 		}
+		free(entries);
 	}
 }
 
@@ -783,19 +780,72 @@ char *xml_encode(struct templatevars *vars, const char *chartoencode)
 			pos += 6;
 			break;
 		case '\'':
-			memcpy(encoded + pos, "&#39;", 5);
-			pos += 5;
-			break; // &apos; not supported on older IE
+			memcpy(encoded + pos, "&apos;", 6);
+			pos += 6;
+			break;
 		case '\n':
 			memcpy(encoded + pos, "\n", 1);
 			pos += 1;
 			break;
 		default:
-			if(tmp < 32 || (cs_http_use_utf8 != 1 && tmp > 127))
+			if(tmp < 32)
 			{
 				snprintf(buffer, 7, "&#%d;", tmp);
 				memcpy(encoded + pos, buffer, cs_strlen(buffer));
 				pos += cs_strlen(buffer);
+			}
+			else
+			{
+				encoded[pos] = tmp;
+				++pos;
+			}
+		}
+	}
+	/* Reduce to the really needed memory size and store it in the templatevars */
+	if(!cs_realloc(&encoded, pos + 1)) { return ""; }
+	encoded[pos] = '\0';
+	return tpl_addTmp(vars, encoded);
+}
+
+char *json_encode(struct templatevars *vars, const char *chartoencode)
+{
+	if(!chartoencode) { return ""; }
+	int32_t i, pos = 0, len = cs_strlen(chartoencode);
+	char *encoded;
+	char buffer[7];
+	/* In worst case, every character could get converted to 6 chars (\uXXXX) */
+	if(!cs_malloc(&encoded, len * 6 + 1)) { return ""; }
+	for(i = 0; i < len; ++i)
+	{
+		uint8_t tmp = chartoencode[i];
+		switch(tmp)
+		{
+		case '"' :
+			memcpy(encoded + pos, "\\\"", 2);
+			pos += 2;
+			break;
+		case '\\':
+			memcpy(encoded + pos, "\\\\", 2);
+			pos += 2;
+			break;
+		case '\n':
+			memcpy(encoded + pos, "\\n", 2);
+			pos += 2;
+			break;
+		case '\r':
+			memcpy(encoded + pos, "\\r", 2);
+			pos += 2;
+			break;
+		case '\t':
+			memcpy(encoded + pos, "\\t", 2);
+			pos += 2;
+			break;
+		default:
+			if(tmp < 32)
+			{
+				snprintf(buffer, 7, "\\u%04x", tmp);
+				memcpy(encoded + pos, buffer, 6);
+				pos += 6;
 			}
 			else
 			{

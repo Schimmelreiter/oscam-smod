@@ -1,0 +1,6 @@
+[submodule "wiki"]
+	path = wiki
+	url = https://git.streamboard.info/common/oscam.wiki.git
+	branch = main
+	shallow = true
+	depends = WEBIF_WIKI

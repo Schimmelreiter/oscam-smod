@@ -13,8 +13,6 @@
 /* Templates: Appends a variable or adds it if doesn't exist yet. The variable will be reset to "" after being used once. See TPLADDONCE for details. */
 #define TPLAPPENDONCE 3
 
-#define TOUCH_SUBDIR "touch/"
-
 struct templatevars
 {
 	uint32_t varscnt;
@@ -51,6 +49,7 @@ void    tpl_checkDiskRevisions(void);
 
 char    *urlencode(struct templatevars *vars, const char *str);
 char    *xml_encode(struct templatevars *vars, const char *chartoencode);
+char    *json_encode(struct templatevars *vars, const char *chartoencode);
 char    *sec2timeformat(struct templatevars *vars, int32_t seconds);
 
 #else
