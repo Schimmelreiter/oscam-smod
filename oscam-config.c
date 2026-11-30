@@ -1568,13 +1568,13 @@ int32_t chk_cccam_cfg_F_more(char *line,struct s_auth * account)
 			cno=0;
 			while((p2=strtok_r(sline,",",&optr))){
 				dno=0;
-				uint16_t caid=0,srvid=0;
+				uint16_t fcaid=0,srvid=0;
 				uint32_t provid=0;
 //				cs_debug_mask(D_TRACE,"CHILD:%s",p2);
 				while((p3=strtok_r(p2,":",&iptr))){
 					if(!dno){
-						caid=(uint16_t)a2i(p3,4);
-						account->ftab.filts[dno].caid=caid;
+						fcaid=(uint16_t)a2i(p3,4);
+						account->ftab.filts[dno].caid=fcaid;
 					}
 					if(dno==1){
 						provid=(uint32_t)a2i(p3,6);
@@ -1598,7 +1598,7 @@ int32_t chk_cccam_cfg_F_more(char *line,struct s_auth * account)
 
 								sidtab=sp;
 								for(j=0,found=0;!found && j<sp->num_caid;j++)
-									if(sp->caid[j]==caid)
+									if(sp->caid[j]==fcaid)
 										found=1;
 								if(!found)continue;
 
@@ -1625,9 +1625,9 @@ int32_t chk_cccam_cfg_F_more(char *line,struct s_auth * account)
 								cfg.sidtab=sp;
 							sppos++;
 							memset(sp, 0, sizeof(struct s_sidtab));
-							snprintf(sp->label, sizeof(sp->label),"%04x_%06X_%04X",caid,provid,srvid);
+							snprintf(sp->label, sizeof(sp->label),"%04x_%06X_%04X",fcaid,provid,srvid);
 							char scaid[5],sprovid[7],ssrvid[5];
-							snprintf(scaid,sizeof(scaid),"%04X",caid);
+							snprintf(scaid,sizeof(scaid),"%04X",fcaid);
 							snprintf(sprovid,sizeof(sprovid),"%04X",provid);
 							snprintf(scaid,sizeof(scaid),"%04X",provid);
 
@@ -1660,7 +1660,7 @@ void * read_cccamcfg(int32_t mode)
 	char typ;
 	static int32_t readed_cccamcfg=0;
 	int32_t port,ret;
-	int32_t caid,prid;
+	int32_t rcaid,prid;
 
 	if(!readed_cccamcfg)
 		cs_log("load CCcam config file: %s", cfg.cc_cfgfile);
@@ -1717,14 +1717,14 @@ void * read_cccamcfg(int32_t mode)
 				case 'L':
 #ifdef MODULE_CAMD35
 					proto = "camd35";
-					ret=sscanf(line,"%c:%s%d%s%s%x%x%d",&typ,host,&port,uname,upass,&caid,&prid,&reshare);
+					ret=sscanf(line,"%c:%s%d%s%s%x%x%d",&typ,host,&port,uname,upass,&rcaid,&prid,&reshare);
 					paracount=5;
 #endif
 					break;
 				case 'R':
 #ifdef MODULE_RADEGAST
 					proto = "radegast";
-					ret=sscanf(line,"%c:%s%d%x%x%d",&typ,host,&port,&caid,&prid,&reshare);
+					ret=sscanf(line,"%c:%s%d%x%x%d",&typ,host,&port,&rcaid,&prid,&reshare);
 					paracount=3;
 #endif
 					break;
